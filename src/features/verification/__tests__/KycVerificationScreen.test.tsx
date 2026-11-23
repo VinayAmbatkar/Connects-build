@@ -212,7 +212,10 @@ describe('Aadhaar OKYC (individual)', () => {
     expect(screen.getByText(/do not match your profile/)).toBeTruthy();
 
     fireEvent.press(screen.getByText('Update my profile details'));
-    expect(router.push).toHaveBeenCalledWith('/edit-profile');
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/edit-profile',
+      params: { tab: 'professional', returnTo: 'verification' },
+    });
 
     fireEvent.press(screen.getByText('Try again'));
     expect(await screen.findByTestId('aadhaar-number-step')).toBeTruthy();
@@ -563,7 +566,10 @@ describe('Name match guide popups', () => {
     expect(guide).toHaveTextContent(/2 attempts left/);
 
     fireEvent.press(screen.getByTestId('guide-edit-profile'));
-    expect(router.push).toHaveBeenCalledWith('/edit-profile');
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/edit-profile',
+      params: { tab: 'professional', returnTo: 'verification' },
+    });
     await waitFor(() => expect(screen.queryByTestId('identity-name-guide')).toBeNull());
 
     // It can be reopened from the failed panel.

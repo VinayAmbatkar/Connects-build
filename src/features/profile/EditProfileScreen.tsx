@@ -351,8 +351,11 @@ function EditProfileTabBar({ tabs, active, locked, onPress }: TabBarProps) {
 }
 
 export function EditProfileScreen() {
-  const params = useLocalSearchParams<{ tab?: string; onboarding?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; onboarding?: string; returnTo?: string }>();
   const isSignupOnboarding = String(params.onboarding ?? '') === '1';
+  // Arrived from the Get Verified flow to fix an Aadhaar name mismatch: a save
+  // goes straight back there instead of the usual "next tab" prompts.
+  const returnToVerification = params.returnTo === 'verification';
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<MainTabId>(() => parseMainTab(params.tab));
@@ -547,6 +550,14 @@ export function EditProfileScreen() {
       await queryClient.invalidateQueries({ queryKey: ['my-profile'] });
       // Employment type decides the verification flow.
       void queryClient.invalidateQueries({ queryKey: ['verification-status'] });
+
+      // The edit was to fix an Aadhaar name mismatch -- return to Get Verified
+      // so the user can retry, rather than nudging them onto the next tab.
+      if (returnToVerification) {
+        if (router.canGoBack()) router.back();
+        else router.replace('/verification');
+        return;
+      }
 
       // Short labels so the two buttons sit on one line each.
       if (section === 'professional' && !isConsumer) {

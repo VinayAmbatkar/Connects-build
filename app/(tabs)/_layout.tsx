@@ -113,7 +113,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="network/index"
         options={{
-          title: 'My Connections',
+          title: 'My Networks',
           header: () => <AppHeader showSearch={false} />,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="people-outline" color={color} size={size} />

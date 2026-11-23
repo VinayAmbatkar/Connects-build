@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -58,7 +58,29 @@ export function KycVerificationScreen() {
   const consultant = useConsultantKyc(ctx.status, legalName);
 
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile'));
-  const editProfile = () => router.push('/edit-profile');
+  // Open Professional Info (where the name lives) and flag that a save should
+  // return here instead of pushing the user onto the next profile step.
+  const editProfile = () =>
+    router.push({
+      pathname: '/edit-profile',
+      params: { tab: 'professional', returnTo: 'verification' },
+    });
+
+  // A name mismatch sends the user here to fix their profile name. Once the
+  // profile (name) is refetched, reset the spent Aadhaar attempt so they land
+  // back on a clean number-entry step instead of a stale "failed" panel.
+  const previousName = useRef(ctx.profileName);
+  useEffect(() => {
+    if (
+      previousName.current &&
+      ctx.profileName &&
+      ctx.profileName !== previousName.current &&
+      aadhaar.step === 'failed'
+    ) {
+      aadhaar.reset();
+    }
+    previousName.current = ctx.profileName;
+  }, [ctx.profileName, aadhaar.step, aadhaar.reset]);
 
   const header = (
     <View style={styles.header}>

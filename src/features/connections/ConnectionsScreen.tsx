@@ -253,7 +253,7 @@ export function ConnectionsScreen() {
           />
         }
       >
-        <Text style={styles.title}>My Connections</Text>
+        <Text style={styles.title}>My Network</Text>
 
         <View style={styles.tabs}>
           <TopTab
