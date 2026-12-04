@@ -285,12 +285,17 @@ function readCareerTree(raw: unknown): CareerSelection[] {
  * callers then send an empty tree so the backend keeps the flat lists.
  */
 export function buildCategorySelections(
-  form: { disciplineIds?: string[]; specializationIds?: string[]; projectTypeIds?: string[] },
+  form: ExpertiseForm,
   savedTree: unknown,
   specializations: ProfileOption[],
 ): CareerSelection[] | null {
   const disciplineIds = form.disciplineIds ?? [];
-  const specializationIds = form.specializationIds ?? [];
+  // A discipline without a specialization tier is saved as its own
+  // specialization (as web does), so drop that stand-in before nesting.
+  const tierless = disciplineIds.filter((id) => isTierless(id, specializations));
+  const specializationIds = (form.specializationIds ?? []).filter(
+    (id) => !tierless.some((d) => optionIdsMatch(d, id)),
+  );
   const projectTypeIds = form.projectTypeIds ?? [];
 
   const savedTypesBySpec = new Map<string, string[]>();
@@ -320,6 +325,19 @@ export function buildCategorySelections(
     );
   }
 
+  // Project types picked per specialization are saved exactly as picked.
+  if (form.typesBySpec) {
+    for (const entry of tree) {
+      if (tierless.includes(entry.discipline) && form.typesBySpec[canonicalOptionId(entry.discipline)]?.length) {
+        entry.specializations.push({ specialization: entry.discipline, projectTypes: [] });
+      }
+      for (const sp of entry.specializations) {
+        sp.projectTypes = form.typesBySpec[canonicalOptionId(sp.specialization)] ?? [];
+      }
+    }
+    return tree;
+  }
+
   const allSpecs = tree.flatMap((d) => d.specializations);
   const usedTypes = new Set<string>();
   for (const sp of allSpecs) {
@@ -333,4 +351,65 @@ export function buildCategorySelections(
     for (const sp of allSpecs) sp.projectTypes = [...sp.projectTypes, ...leftoverTypes];
   }
   return tree;
+}
+
+export type ExpertiseForm = {
+  disciplineIds?: string[];
+  specializationIds?: string[];
+  projectTypeIds?: string[];
+  /** Project types per specialization (or per discipline that has none). */
+  typesBySpec?: Record<string, string[]>;
+};
+
+function isTierless(disciplineId: string, specializations: ProfileOption[]): boolean {
+  return (
+    specializations.length > 0 &&
+    filterSpecializationsByDiscipline(specializations, disciplineId).length === 0
+  );
+}
+
+/** What project types are picked for: each selected specialization of a
+ *  discipline, or the discipline itself when it has no specializations. */
+export function projectTypeTargets(
+  form: ExpertiseForm,
+  disciplineId: string,
+  specializations: ProfileOption[],
+): string[] {
+  if (isTierless(disciplineId, specializations)) return [disciplineId];
+  const scoped = filterSpecializationsByDiscipline(specializations, disciplineId);
+  return (form.specializationIds ?? []).filter((id) =>
+    scoped.some((o) => optionIdsMatch(o.id, id)),
+  );
+}
+
+export function typesFor(form: ExpertiseForm, target: string): string[] {
+  return form.typesBySpec?.[canonicalOptionId(target)] ?? [];
+}
+
+/** Keeps the flat `projectTypeIds` equal to everything picked for the
+ *  current selection. */
+export function syncProjectTypes<T extends ExpertiseForm>(
+  form: T,
+  specializations: ProfileOption[],
+): T {
+  const targets = (form.disciplineIds ?? []).flatMap((d) =>
+    projectTypeTargets(form, d, specializations),
+  );
+  return { ...form, projectTypeIds: [...new Set(targets.flatMap((t) => typesFor(form, t)))] };
+}
+
+/** Per-specialization project types of a saved profile. Profiles saved
+ *  without a tree share their flat list across every selection. */
+export function readTypesBySpec(savedTree: unknown, flat: ExpertiseForm): Record<string, string[]> {
+  const result: Record<string, string[]> = {};
+  const saved = readCareerTree(savedTree).flatMap((d) => d.specializations);
+  for (const sp of saved) {
+    result[canonicalOptionId(sp.specialization)] = sp.projectTypes;
+  }
+  if (!saved.length) {
+    for (const id of [...(flat.disciplineIds ?? []), ...(flat.specializationIds ?? [])]) {
+      result[canonicalOptionId(id)] = flat.projectTypeIds ?? [];
+    }
+  }
+  return result;
 }

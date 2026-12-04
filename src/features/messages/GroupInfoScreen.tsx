@@ -1,3 +1,4 @@
+import { plansHref } from '@/src/features/billing/plansHref';
 import { alertApiError } from '@/src/features/billing/featureLocked';
 import { useState } from 'react';
 import {
@@ -79,7 +80,7 @@ export function GroupInfoScreen({ groupId }: Props) {
     if (!canManage) {
       appAlert('Premium feature', 'Group chats are included with Premium.', [
         { text: 'Not now', style: 'cancel' },
-        { text: 'View plans', onPress: () => router.push('/premium') },
+        { text: 'View plans', onPress: () => router.push(plansHref('PREMIUM')) },
       ]);
       return;
     }

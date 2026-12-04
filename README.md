@@ -1,6 +1,6 @@
-# ConnexBuild
+# COBILDS
 
-Expo React Native app for ConnexBuild — construction professional networking (feed, messages, vendors, connections, profile).
+Expo React Native app for COBILDS — construction professional networking (feed, messages, vendors, connections, profile).
 
 **SDK:** Expo 54 (compatible with Play Store / App Store Expo Go)
 
@@ -38,7 +38,7 @@ npx eas build --platform android --profile production
 npx eas build --platform ios --profile production
 ```
 
-Bundle IDs: `com.connexbuild.app` (configured in `app.config.ts`).
+Bundle IDs: `com.cobilds.com` (configured in `app.config.ts`).
 
 ## App size gate (≤ 30 MB)
 

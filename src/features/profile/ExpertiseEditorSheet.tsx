@@ -17,6 +17,10 @@ import {
   normalizeOptions,
   optionIdsMatch,
   pruneSpecializationsForDisciplines,
+  projectTypeTargets,
+  syncProjectTypes,
+  typesFor,
+  canonicalOptionId,
   removeIdByMatch,
   resolveOptionLabel,
   toggleId,
@@ -74,7 +78,7 @@ export function ExpertiseEditorSheet({
   form,
   options,
   initialDisciplineId,
-  onChange,
+  onChange: emitChange,
   onClose,
 }: Props) {
   const roleOptions = normalizeOptions(options?.roles);
@@ -136,6 +140,28 @@ export function ExpertiseEditorSheet({
     return filterSpecializationsByDiscipline(apiSpecializations, activeDiscipline.id);
   }, [activeDiscipline, apiSpecializations]);
 
+  const onChange = (next: ProfessionalProfile) =>
+    emitChange(syncProjectTypes(next, apiSpecializations));
+
+  // Which specialization the project types section is editing.
+  const [activeSpecId, setActiveSpecId] = useState<string | null>(null);
+  const targets = activeDiscipline
+    ? projectTypeTargets(form, activeDiscipline.id, apiSpecializations)
+    : [];
+  const activeTarget =
+    targets.find((id) => optionIdsMatch(id, activeSpecId ?? '')) ?? targets[0] ?? null;
+  const activeTypes = activeTarget ? typesFor(form, activeTarget) : [];
+  const targetLabel = (id: string) =>
+    resolveOptionLabel(apiSpecializations, id) || resolveOptionLabel(apiDisciplines, id) || id;
+
+  const setActiveTypes = (types: string[]) => {
+    if (!activeTarget) return;
+    onChange({
+      ...form,
+      typesBySpec: { ...form.typesBySpec, [canonicalOptionId(activeTarget)]: types },
+    });
+  };
+
   const selectedRoleLabel =
     resolveOptionLabel(roleOptions, form.role) || form.role || 'your role';
 
@@ -173,6 +199,7 @@ export function ExpertiseEditorSheet({
   };
 
   const toggleSpecialization = (specializationId: string) => {
+    setActiveSpecId(specializationId);
     onChange({
       ...form,
       specializationIds: toggleId(form.specializationIds ?? [], specializationId),
@@ -180,10 +207,7 @@ export function ExpertiseEditorSheet({
   };
 
   const toggleProjectType = (projectTypeId: string) => {
-    onChange({
-      ...form,
-      projectTypeIds: toggleId(form.projectTypeIds ?? [], projectTypeId),
-    });
+    setActiveTypes(toggleId(activeTypes, projectTypeId));
   };
 
   const selectAllSpecs = () => {
@@ -205,11 +229,11 @@ export function ExpertiseEditorSheet({
   };
 
   const selectAllProjectTypes = () => {
-    onChange({ ...form, projectTypeIds: projectTypes.map((item) => item.id) });
+    setActiveTypes(projectTypes.map((item) => item.id));
   };
 
   const clearProjectTypes = () => {
-    onChange({ ...form, projectTypeIds: [] });
+    setActiveTypes([]);
   };
 
   const hasDisciplines = selectedDisciplines.length > 0;
@@ -334,16 +358,40 @@ export function ExpertiseEditorSheet({
                   Project Types<Text style={styles.required}> *</Text>
                 </Text>
               </View>
-              <SectionActions
-                onSelectAll={selectAllProjectTypes}
-                onClear={clearProjectTypes}
-              />
+              {activeTarget ? (
+                <SectionActions
+                  onSelectAll={selectAllProjectTypes}
+                  onClear={clearProjectTypes}
+                />
+              ) : null}
             </View>
 
-            {projectTypes.length ? (
+            {targets.length > 1 ? (
+              <DisciplineTabs
+                disciplines={targets.map((id) => ({ id, label: targetLabel(id) }))}
+                activeId={activeTarget}
+                specializationIds={[]}
+                allSpecializations={[]}
+                disciplineLinked
+                onChange={setActiveSpecId}
+              />
+            ) : null}
+
+            {activeTarget ? (
+              <Text style={styles.focusHint}>
+                Select project types for{' '}
+                <Text style={styles.focusBold}>{targetLabel(activeTarget)}</Text>
+              </Text>
+            ) : null}
+
+            {!activeTarget ? (
+              <Text style={styles.emptyHint}>
+                Select a specialization above to choose its project types.
+              </Text>
+            ) : projectTypes.length ? (
               <View style={styles.optionGrid}>
                 {projectTypes.map((option) => {
-                  const active = isIdSelected(form.projectTypeIds ?? [], option.id);
+                  const active = isIdSelected(activeTypes, option.id);
                   return (
                     <GridTile
                       key={option.id}

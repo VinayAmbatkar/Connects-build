@@ -96,6 +96,7 @@ export default function RootLayout() {
           <Stack.Screen name="support/index" options={{ headerShown: true, title: 'Support' }} />
           <Stack.Screen name="blocks/index" options={{ headerShown: true, title: 'Blocked users' }} />
           <Stack.Screen name="create-event" options={{ headerShown: false }} />
+          <Stack.Screen name="edit-event/[id]" options={{ headerShown: false }} />
           <Stack.Screen
             name="connect/wizard"
             options={{ headerShown: false, animation: 'slide_from_right' }}

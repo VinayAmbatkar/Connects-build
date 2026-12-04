@@ -1,3 +1,4 @@
+import { plansHref } from '@/src/features/billing/plansHref';
 import { useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -64,7 +65,10 @@ export function MessagesScreen() {
     queryKey: ['groups'],
     queryFn: groupsApi.list,
   });
-  const canCreateGroup = useFeature('group_chat').enabled;
+  const groupFeature = useFeature('group_chat');
+  const canCreateGroup = groupFeature.enabled;
+  // Hidden for roles no plan offers group chat to (e.g. consumers).
+  const groupOffered = groupFeature.offered;
 
   useSSE({
     path: '/messages/stream',
@@ -72,7 +76,10 @@ export function MessagesScreen() {
       // A group message refreshes the group list; anything else the 1:1 list.
       let isGroupMessage = false;
       try {
-        isGroupMessage = Boolean((JSON.parse(raw) as { groupId?: number }).groupId);
+        const data = JSON.parse(raw) as { groupId?: number; type?: string };
+        // A delivered/read receipt changes ticks inside a chat, not this list.
+        if (data.type === 'receipt') return;
+        isGroupMessage = Boolean(data.groupId);
       } catch {
         // Unparseable -- refresh both below.
       }
@@ -86,7 +93,7 @@ export function MessagesScreen() {
     if (!canCreateGroup) {
       appAlert('Premium feature', 'Group chats (up to 15 people) are included with Premium.', [
         { text: 'Not now', style: 'cancel' },
-        { text: 'View plans', onPress: () => router.push('/premium') },
+        { text: 'View plans', onPress: () => router.push(plansHref('PREMIUM')) },
       ]);
       return;
     }
@@ -151,15 +158,17 @@ export function MessagesScreen() {
           >
             <Ionicons name="search-outline" size={24} color={colors.text} />
           </Pressable>
-          <Pressable
-            style={styles.iconBtn}
-            onPress={openNewGroup}
-            hitSlop={8}
-            accessibilityLabel="New group"
-          >
-            <Ionicons name="people-outline" size={24} color={colors.text} />
-            {!canCreateGroup ? <PremiumBadge style={styles.iconBadge} /> : null}
-          </Pressable>
+          {groupOffered ? (
+            <Pressable
+              style={styles.iconBtn}
+              onPress={openNewGroup}
+              hitSlop={8}
+              accessibilityLabel="New group"
+            >
+              <Ionicons name="people-outline" size={24} color={colors.text} />
+              {!canCreateGroup ? <PremiumBadge style={styles.iconBadge} /> : null}
+            </Pressable>
+          ) : null}
           <Pressable
             style={styles.iconBtn}
             onPress={() => router.push('/new-message' as Href)}
@@ -237,13 +246,15 @@ export function MessagesScreen() {
               }
               message={
                 filter === 'groups'
-                  ? 'Start a group with up to 15 of your connections.'
+                  ? groupOffered
+                    ? 'Start a group with up to 15 of your connections.'
+                    : "Groups you're added to will show up here."
                   : filter === 'unread'
                     ? "You're all caught up."
                     : 'Start a chat with one of your connections.'
               }
             />
-            {filter === 'groups' ? (
+            {filter === 'groups' && groupOffered ? (
               <Pressable style={styles.emptyCta} onPress={openNewGroup} accessibilityRole="button">
                 <Ionicons name="people" size={18} color={colors.white} />
                 <Text style={styles.emptyCtaText}>Create Group</Text>

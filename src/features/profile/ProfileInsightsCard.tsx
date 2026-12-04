@@ -1,8 +1,10 @@
+import { plansHref } from '@/src/features/billing/plansHref';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { dashboardApi } from '@/src/api/social';
+import { useFeature } from '@/src/features/billing/useFeature';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 
 function Stat({
@@ -19,7 +21,7 @@ function Stat({
   return (
     <Pressable
       style={styles.stat}
-      onPress={locked ? () => router.push('/premium') : onPress}
+      onPress={locked ? () => router.push(plansHref('PREMIUM')) : onPress}
       disabled={!locked && !onPress}
       accessibilityRole={locked || onPress ? 'button' : undefined}
       accessibilityLabel={locked ? `${label}: upgrade to see` : `${label}: ${value}`}
@@ -38,9 +40,15 @@ function Stat({
  *  cards. Locked insights link to the plans screen. Private to the owner. */
 export function ProfileInsightsCard() {
   const query = useQuery({ queryKey: ['dashboard-stats'], queryFn: dashboardApi.stats, staleTime: 60_000 });
+  // Premium-only insights: hidden (not locked) for roles no plan offers
+  // them to -- consumers can't buy Premium. Hidden until billing answers.
+  const views = useFeature('profile_views');
+  const visibility = useFeature('visibility_check');
   if (!query.data) return null;
   const s = query.data;
-  const anyLocked = s.profileViewsLocked || s.visibilityLocked;
+  const showViews = views.known && views.offered;
+  const showVisibility = visibility.known && visibility.offered;
+  const anyLocked = (showViews && s.profileViewsLocked) || (showVisibility && s.visibilityLocked);
 
   return (
     <View style={styles.card}>
@@ -52,12 +60,14 @@ export function ProfileInsightsCard() {
         </View>
       </View>
       <View style={styles.row}>
-        <Stat label="Profile views" value={s.profileViews} locked={s.profileViewsLocked} />
-        <Stat label="Search appearances" value={s.visibility} locked={s.visibilityLocked} />
+        {showViews ? <Stat label="Profile views" value={s.profileViews} locked={s.profileViewsLocked} /> : null}
+        {showVisibility ? (
+          <Stat label="Search appearances" value={s.visibility} locked={s.visibilityLocked} />
+        ) : null}
         <Stat label="Connections" value={s.connections} onPress={() => router.push('/(tabs)/network')} />
       </View>
       {anyLocked ? (
-        <Pressable onPress={() => router.push('/premium')} hitSlop={6}>
+        <Pressable onPress={() => router.push(plansHref('PREMIUM'))} hitSlop={6}>
           <Text style={styles.upgrade}>See who's finding you — upgrade your plan ›</Text>
         </Pressable>
       ) : null}

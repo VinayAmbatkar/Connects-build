@@ -14,6 +14,7 @@
       }
     },
     "staging": {
+      "environment": "preview",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
@@ -31,6 +32,7 @@
       "extends": "staging"
     },
     "production-apk": {
+      "environment": "production",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
@@ -45,6 +47,7 @@
       }
     },
     "production": {
+      "environment": "production",
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"

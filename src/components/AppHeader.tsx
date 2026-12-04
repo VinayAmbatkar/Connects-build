@@ -1,3 +1,4 @@
+import Svg, { Path } from 'react-native-svg';
 import { useRef, useState } from 'react';
 import {
   Dimensions,
@@ -97,10 +98,14 @@ export function AppHeader({
             accessibilityLabel="Open menu"
             hitSlop={6}
           >
+            {/* Same shape as the web top bar: the bottom line is shorter. */}
+            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+              <Path d="M4 7h16M4 12h16M4 17h10" stroke={colors.textSecondary} strokeWidth={1.9} strokeLinecap="round" />
+            </Svg>
             <LogoMark size={30} />
             <View style={styles.brandCopy}>
               <Text style={styles.brandName}>COBILDS</Text>
-              <Text style={styles.brandSub}>NETWORK</Text>
+              <Text style={styles.brandSub} numberOfLines={1}>CONNECT TO BUILD</Text>
             </View>
           </Pressable>
 
@@ -239,7 +244,7 @@ const styles = StyleSheet.create({
     fontSize: 9,
     lineHeight: 11,
     color: colors.primary,
-    letterSpacing: 1.6,
+    letterSpacing: 0.6,
     includeFontPadding: false,
   },
   actions: {

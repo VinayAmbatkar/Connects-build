@@ -17,9 +17,12 @@ export function BrandHeader({ onPress, showMadeInBharath }: Props) {
     <View style={styles.wrap}>
       <View style={styles.row}>
         <LogoMark size={40} />
-        <Text style={styles.name} accessibilityRole="header">
-          COBILDS
-        </Text>
+        <View>
+          <Text style={styles.name} accessibilityRole="header">
+            COBILDS
+          </Text>
+          <Text style={styles.tagline}>CONNECT TO BUILD</Text>
+        </View>
       </View>
       {showMadeInBharath ? (
         <Text style={styles.madeIn}>MADE IN BHARAT</Text>
@@ -54,6 +57,14 @@ const styles = StyleSheet.create({
     letterSpacing: 6,
     lineHeight: 22,
     textTransform: 'uppercase',
+    includeFontPadding: false,
+  },
+  tagline: {
+    fontFamily: typography.fontFamily.bold,
+    fontSize: 10,
+    lineHeight: 13,
+    color: colors.primary,
+    letterSpacing: 1.6,
     includeFontPadding: false,
   },
   madeIn: {

@@ -9,9 +9,9 @@ import {
   getSelectedSpecializationsForDiscipline,
   normalizeOptions,
   optionIdsMatch,
-  removeIdByMatch,
   specializationsAreDisciplineLinked,
-  toggleId,
+  projectTypeTargets,
+  typesFor,
 } from '@/src/features/profile/profileOptions';
 import type { ProfessionalProfile, ProfileOptions } from '@/src/types/api';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
@@ -24,11 +24,17 @@ type Props = {
   roleSection?: ReactNode;
   /** Inline "pick at least one discipline" error from Save. */
   error?: string;
+  /** Open the editor drawer straight away (My Profile > Top skills). */
+  openEditor?: boolean;
 };
 
-export function RoleExpertiseTab({ form, options, onChange, roleSection, error }: Props) {
+export function RoleExpertiseTab({ form, options, onChange, roleSection, error, openEditor }: Props) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [activeDisciplineId, setActiveDisciplineId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (openEditor) setSheetOpen(true);
+  }, [openEditor]);
 
   const allDisciplines = normalizeOptions(options?.disciplines);
   const allSpecializations = normalizeOptions(options?.specializations);
@@ -77,19 +83,17 @@ export function RoleExpertiseTab({ form, options, onChange, roleSection, error }
     );
   }, [activeDiscipline, allSpecializations, form.specializationIds]);
 
-  const removeSpecialization = (specializationId: string) => {
-    onChange({
-      ...form,
-      specializationIds: removeIdByMatch(form.specializationIds ?? [], specializationId),
-    });
-  };
-
-  const removeProjectType = (projectTypeId: string) => {
-    onChange({
-      ...form,
-      projectTypeIds: toggleId(form.projectTypeIds ?? [], projectTypeId),
-    });
-  };
+  // Project types shown under the specialization they were picked for.
+  const projectTypeGroups = selectedDisciplines
+    .flatMap((d) => projectTypeTargets(form, d.id, allSpecializations))
+    .map((target) => ({
+      target,
+      label:
+        getSelectedOptions(allSpecializations, [target])[0]?.label ??
+        getSelectedOptions(allDisciplines, [target])[0]?.label ??
+        target,
+      types: getSelectedOptions(allProjectTypes, typesFor(form, target)),
+    }));
 
   return (
     <View>
@@ -124,8 +128,22 @@ export function RoleExpertiseTab({ form, options, onChange, roleSection, error }
         <View style={styles.summaryWrap}>
           {selectedDisciplines.length && !hasSpecializationTier ? (
             <View style={styles.panel}>
-              <Text style={styles.panelTitle}>Disciplines</Text>
-              <View style={[styles.chipRow, { marginTop: spacing.sm }]}>
+              <View style={styles.panelHeader}>
+                <View style={styles.headingCopy}>
+                  <Text style={styles.panelTitle}>Disciplines</Text>
+                </View>
+                <Pressable
+                  style={styles.editBtn}
+                  onPress={() => setSheetOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit disciplines"
+                  hitSlop={6}
+                >
+                  <Ionicons name="pencil" size={14} color={colors.primary} />
+                  <Text style={styles.editBtnText}>Edit</Text>
+                </Pressable>
+              </View>
+              <View style={styles.chipRow}>
                 {selectedDisciplines.map((item) => (
                   <ExpertiseChip key={item.id} label={item.label} />
                 ))}
@@ -136,8 +154,20 @@ export function RoleExpertiseTab({ form, options, onChange, roleSection, error }
           {selectedDisciplines.length && hasSpecializationTier ? (
             <View style={styles.panel}>
               <View style={styles.panelHeader}>
-                <Text style={styles.panelTitle}>Specialization</Text>
-                <Text style={styles.panelHint}>Based on selected discipline</Text>
+                <View style={styles.headingCopy}>
+                  <Text style={styles.panelTitle}>Specialization</Text>
+                  <Text style={styles.panelHint}>Based on selected discipline</Text>
+                </View>
+                <Pressable
+                  style={styles.editBtn}
+                  onPress={() => setSheetOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit specialization"
+                  hitSlop={6}
+                >
+                  <Ionicons name="pencil" size={14} color={colors.primary} />
+                  <Text style={styles.editBtnText}>Edit</Text>
+                </Pressable>
               </View>
 
               <DisciplineTabs
@@ -162,7 +192,6 @@ export function RoleExpertiseTab({ form, options, onChange, roleSection, error }
                         <ExpertiseChip
                           key={item.id}
                           label={item.label}
-                          onRemove={() => removeSpecialization(item.id)}
                         />
                       ))}
                     </View>
@@ -179,15 +208,25 @@ export function RoleExpertiseTab({ form, options, onChange, roleSection, error }
           {selectedProjectTypes.length ? (
             <View style={styles.panel}>
               <Text style={styles.panelTitle}>Project Types</Text>
-              <View style={[styles.chipRow, { marginTop: spacing.sm }]}>
-                {selectedProjectTypes.map((item) => (
-                  <ExpertiseChip
-                    key={item.id}
-                    label={item.label}
-                    onRemove={() => removeProjectType(item.id)}
-                  />
-                ))}
-              </View>
+              {projectTypeGroups.map((group) => (
+                <View key={group.target}>
+                  <Text style={styles.focusHint}>
+                    <Text style={styles.focusBold}>{group.label}</Text>
+                  </Text>
+                  {group.types.length ? (
+                    <View style={styles.chipRow}>
+                      {group.types.map((item) => (
+                        <ExpertiseChip
+                          key={item.id}
+                          label={item.label}
+                        />
+                      ))}
+                    </View>
+                  ) : (
+                    <Text style={styles.emptyLine}>No project types selected yet.</Text>
+                  )}
+                </View>
+              ))}
             </View>
           ) : null}
         </View>
@@ -248,6 +287,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
   },
   panelHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
     marginBottom: spacing.sm,
   },
   panelTitle: {

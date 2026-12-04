@@ -49,3 +49,17 @@ describe('billingLogic', () => {
     ).toEqual(['Connect', 'Project uploads (up to 9)']);
   });
 });
+
+describe('offeredPlans', () => {
+  const { offeredPlans } = require('../billingLogic');
+  const f = (key: string, enabled: boolean) => ({ key, label: key, kind: 'BOOL' as const, enabled, limit: 0 });
+  it('drops features no shown plan includes (consumer never sees Premium-only rows)', () => {
+    const out = offeredPlans({
+      role: 'CONSUMER',
+      free_features: [f('search', true), f('connect', false), f('group_chat', false)],
+      products: [{ product: 'VERIFIED', tier: 'VERIFIED', prices: [], features: [f('search', true), f('connect', true), f('group_chat', false)] }],
+    });
+    expect(out.free_features.map((x: { key: string }) => x.key)).toEqual(['search', 'connect']);
+    expect(out.products[0].features.map((x: { key: string }) => x.key)).toEqual(['search', 'connect']);
+  });
+});

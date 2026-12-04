@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { EmptyState } from '@/src/components/EmptyState';
 import {
@@ -19,6 +20,7 @@ import {
   lockedFeatures,
   paymentStatusLabel,
   type StatusTone,
+  offeredPlans,
 } from '@/src/features/billing/billingLogic';
 import { purchaseKey, usePurchase } from '@/src/features/billing/usePurchase';
 import { useFreemiumStore } from '@/src/features/billing/freemiumStore';
@@ -61,6 +63,8 @@ function PlanCard({
   claiming,
   onClaim,
   priceNote,
+  highlight,
+  highlightLabel,
 }: {
   plan: PlanProduct;
   status: ProductStatus;
@@ -72,31 +76,43 @@ function PlanCard({
   onClaim?: () => void;
   /** "Free for the next 3 months", from the backend. */
   priceNote?: string;
+  /** The plan the user was sent here for. */
+  highlight?: boolean;
+  highlightLabel?: string;
 }) {
   const isPremium = plan.product === 'PREMIUM';
+  // Highlighted, the card turns light, so it needs dark text like the others.
+  const dark = isPremium && !highlight;
   const active = status.active;
   const claimable = !!claimLabel && !status.active;
   const canBuy = !claimable && (!status.active || status.can_renew);
   return (
-    <View style={[styles.card, isPremium && styles.cardDark]}>
+    <View style={[styles.card, dark && styles.cardDark, highlight && styles.cardHighlight]}>
+      {highlight ? (
+        <View style={styles.freePill}>
+          <Text style={styles.freePillText}>
+            {highlightLabel}
+          </Text>
+        </View>
+      ) : null}
       <View style={styles.cardHead}>
-        <Text style={[styles.cardTitle, isPremium && styles.onDark]}>{isPremium ? 'Premium' : 'Verified membership'}</Text>
+        <Text style={[styles.cardTitle, dark && styles.onDark]}>{isPremium ? 'Premium' : 'Verified membership'}</Text>
         {active ? (
           <View style={styles.currentPill}>
             <Text style={styles.currentPillText}>Your plan</Text>
           </View>
         ) : null}
       </View>
-      <Text style={[styles.cardSub, isPremium && styles.onDarkMuted]}>
+      <Text style={[styles.cardSub, dark && styles.onDarkMuted]}>
         {isPremium
           ? 'Group chat, profile insights, an advertisement and room for more projects.'
           : 'The Verified badge, plus connect, message and showcase your projects.'}
       </Text>
       <View style={styles.prices}>
         {plan.prices.map((p) => (
-          <Text key={p.interval} style={[styles.price, isPremium && styles.onDark, claimable && styles.struck]}>
+          <Text key={p.interval} style={[styles.price, dark && styles.onDark, claimable && styles.struck]}>
             {formatInr(p.amount_paise)}
-            <Text style={[styles.per, isPremium && styles.onDarkMuted]}>{p.interval === 'YEAR' ? ' / year' : ' / month'}</Text>
+            <Text style={[styles.per, dark && styles.onDarkMuted]}>{p.interval === 'YEAR' ? ' / year' : ' / month'}</Text>
           </Text>
         ))}
       </View>
@@ -106,7 +122,7 @@ function PlanCard({
         </View>
       ) : null}
       {includedFeatures(plan.features).map((label) => (
-        <Text key={label} style={[styles.feature, isPremium && styles.onDark]}>
+        <Text key={label} style={[styles.feature, dark && styles.onDark]}>
           <Text style={styles.tick}>✓ </Text>
           {label}
         </Text>
@@ -119,21 +135,21 @@ function PlanCard({
             onPress={onClaim}
             style={({ pressed }) => [
               styles.buyButton,
-              isPremium && styles.buyButtonOnDark,
+              dark && styles.buyButtonOnDark,
               (pressed || claiming) && styles.buyButtonDim,
             ]}
           >
             {claiming ? (
-              <ActivityIndicator color={isPremium ? colors.secondary : colors.white} />
+              <ActivityIndicator color={dark ? colors.secondary : colors.white} />
             ) : (
-              <Text style={[styles.buyText, isPremium && styles.buyTextOnDark]}>{claimLabel}</Text>
+              <Text style={[styles.buyText, dark && styles.buyTextOnDark]}>{claimLabel}</Text>
             )}
           </Pressable>
-          <Text style={[styles.renewNote, isPremium && styles.onDarkMuted]}>No payment, no card. Free access starts right away.</Text>
+          <Text style={[styles.renewNote, dark && styles.onDarkMuted]}>No payment, no card. Free access starts right away.</Text>
         </View>
       ) : null}
       {canBuy && status.trial ? (
-        <Text style={[styles.renewNote, isPremium && styles.onDarkMuted]}>
+        <Text style={[styles.renewNote, dark && styles.onDarkMuted]}>
           Your free access continues. The paid plan starts only when it ends, so you lose no days.
         </Text>
       ) : null}
@@ -155,14 +171,14 @@ function PlanCard({
                 onPress={() => onBuy(plan.product, p.interval)}
                 style={({ pressed }) => [
                   styles.buyButton,
-                  isPremium && styles.buyButtonOnDark,
+                  dark && styles.buyButtonOnDark,
                   (pressed || (busy !== null && !loading)) && styles.buyButtonDim,
                 ]}
               >
                 {loading ? (
-                  <ActivityIndicator color={isPremium ? colors.secondary : colors.white} />
+                  <ActivityIndicator color={dark ? colors.secondary : colors.white} />
                 ) : (
-                  <Text style={[styles.buyText, isPremium && styles.buyTextOnDark]}>
+                  <Text style={[styles.buyText, dark && styles.buyTextOnDark]}>
                     {plan.prices.length > 1 ? `${verb} · ${per}ly` : verb}
                   </Text>
                 )}
@@ -171,7 +187,7 @@ function PlanCard({
           })}
         </View>
       ) : claimable ? null : (
-        <Text style={[styles.renewNote, isPremium && styles.onDarkMuted]}>
+        <Text style={[styles.renewNote, dark && styles.onDarkMuted]}>
           {status.trial
             ? "Free access active · you're all set"
             : status.renewable_from ? `Renewal opens on ${formatIstDate(status.renewable_from)}.` : 'Active.'}
@@ -260,6 +276,9 @@ function PaymentRow({ payment }: { payment: BillingPayment }) {
 }
 
 export default function PremiumScreen() {
+  const params = useLocalSearchParams<{ highlight?: string; for?: string }>();
+  const verifying = params.for === 'verify';
+  const scrollRef = useRef<ScrollView>(null);
   const meQuery = useQuery({ queryKey: ['billing-me'], queryFn: billingApi.me });
   const plansQuery = useQuery({ queryKey: ['billing-plans'], queryFn: billingApi.plans });
   const paymentsQuery = useQuery({ queryKey: ['billing-payments'], queryFn: billingApi.payments });
@@ -279,11 +298,19 @@ export default function PremiumScreen() {
   }
 
   const me = meQuery.data!;
-  const plans = plansQuery.data!;
+  // A plan name, or the key of the locked feature that sent the user here.
+  const highlight =
+    params.highlight === 'VERIFIED' || params.highlight === 'PREMIUM'
+      ? params.highlight
+      : params.highlight
+        ? me.offered_features?.[params.highlight]
+        : undefined;
+  const plans = offeredPlans(plansQuery.data!);
   const refreshing = meQuery.isRefetching || plansQuery.isRefetching;
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={styles.screen}
       contentContainerStyle={styles.content}
       refreshControl={
@@ -319,15 +346,32 @@ export default function PremiumScreen() {
         <Text style={styles.label}>YOUR PLAN</Text>
         <Text style={styles.tier}>{me.tier === 'FREE' ? 'Free' : me.tier === 'VERIFIED' ? 'Verified' : 'Premium'}</Text>
         <StatusRow title="Verified membership" status={me.verified} />
-        <StatusRow title="Premium" status={me.premium} />
+        {/* Consumers can't buy Premium: never mention it to them. */}
+        {plans.products.some((p) => p.product === 'PREMIUM') || me.premium.active ? (
+          <StatusRow title="Premium" status={me.premium} />
+        ) : null}
         <Text style={styles.note}>Your Verified badge appears once your verification (KYC) is also complete.</Text>
       </View>
 
       <Text style={styles.sectionTitle}>Plans</Text>
       <FreePlanCard features={plans.free_features ?? []} current={me.tier === 'FREE'} />
       {plans.products.map((plan) => (
-        <PlanCard
+        <View
           key={plan.product}
+          // Bring the highlighted card into view (it sits below Free).
+          onLayout={
+            highlight === plan.product
+              ? (e) => scrollRef.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - spacing.md), animated: true })
+              : undefined
+          }
+        >
+        <PlanCard
+          highlight={highlight === plan.product}
+          highlightLabel={
+            verifying
+              ? me.verified.active ? 'Done · you can verify now' : 'Needed to start verification'
+              : 'Unlocks this feature'
+          }
           plan={plan}
           status={plan.product === 'PREMIUM' ? me.premium : me.verified}
           busy={busy}
@@ -337,6 +381,16 @@ export default function PremiumScreen() {
           onClaim={() => void claim('')}
           priceNote={me.claim_offer?.price_note}
         />
+        {verifying && highlight === plan.product && me.verified.active ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.replace('/verification')}
+            style={[styles.claimBtn, { marginBottom: spacing.md }]}
+          >
+            <Text style={styles.claimBtnText}>Continue to verification</Text>
+          </Pressable>
+        ) : null}
+        </View>
       ))}
       <Text style={styles.note}>Prices include GST. Payments are processed securely by Razorpay.</Text>
 
@@ -457,6 +511,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     marginBottom: spacing.md,
     gap: spacing.xs,
+  },
+  cardHighlight: {
+    borderWidth: 3,
+    backgroundColor: colors.primaryMuted,
+    elevation: 6,
+    shadowColor: colors.primary,
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
   },
   cardDark: { backgroundColor: colors.secondary, borderColor: colors.secondary },
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },

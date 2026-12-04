@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/src/components/Avatar';
-import { LEGAL } from '@/src/constants/app';
+import { LEGAL, PLAY_STORE_URL } from '@/src/constants/app';
 import { useAuthActions } from '@/src/hooks/useAuthActions';
 import { useAuthStore } from '@/src/store/authStore';
 import { formatRoleLabel } from '@/src/features/profile/profileFormat';
@@ -33,7 +33,7 @@ export function SettingsScreen() {
     try {
       await Share.share({
         message:
-          'Join me on COBILDS Network — connect with construction professionals.\nhttps://connexbuild.com',
+          `Join me on COBILDS Network — connect with construction professionals.\nGet the app: ${PLAY_STORE_URL}`,
       });
     } catch {
       // User cancelled share sheet.
@@ -68,10 +68,10 @@ export function SettingsScreen() {
           'FAQ',
           'Visit Support to ask a question, or open Privacy Policy and Terms for account details.',
           [
-            { text: 'Support', onPress: () => router.push('/support' as Href) },
             { text: 'Privacy', onPress: () => openInApp(LEGAL.privacyUrl) },
-            { text: 'Close', style: 'cancel' },
+            { text: 'Support', onPress: () => router.push('/support' as Href) },
           ],
+          { closeIcon: true },
         ),
     },
     {

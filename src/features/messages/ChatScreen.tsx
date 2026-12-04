@@ -1,9 +1,10 @@
-﻿import { alertApiError } from '@/src/features/billing/featureLocked';
+﻿import { plansHref } from '@/src/features/billing/plansHref';
+import { alertApiError } from '@/src/features/billing/featureLocked';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Image,
   ActivityIndicator,
   FlatList,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,7 +16,13 @@ import {
 import { router, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query';
 import { Avatar } from '@/src/components/Avatar';
 import { ImageViewer } from '@/src/components/ImageViewer';
 import { BottomSheet } from '@/src/components/BottomSheet';
@@ -24,7 +31,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as WebBrowser from 'expo-web-browser';
 import { PremiumBadge } from '@/src/components/PremiumBadge';
 import * as ImagePicker from 'expo-image-picker';
-import { groupsApi, messagesApi } from '@/src/api/messages';
+import { groupsApi, messagesApi, type MessagePage } from '@/src/api/messages';
 import { useSSE } from '@/src/hooks/useSSE';
 import { useAuthStore } from '@/src/store/authStore';
 import type { Message } from '@/src/types/api';
@@ -65,6 +72,14 @@ type PendingMessage = Message & {
   upload?: UploadFile;
 };
 
+type Thread = InfiniteData<MessagePage, string | number | undefined>;
+
+/** Applies fn to every loaded window of a cached thread. */
+function mapPages(old: Thread | undefined, fn: (list: Message[], index: number) => Message[]): Thread | undefined {
+  if (!old) return old;
+  return { ...old, pages: old.pages.map((p, i) => ({ ...p, messages: fn(p.messages, i) })) };
+}
+
 export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
   const isGroup = kind === 'group';
   const insets = useSafeAreaInsets();
@@ -77,7 +92,6 @@ export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
   const [pending, setPending] = useState<PendingMessage[]>([]);
   const [viewer, setViewer] = useState<{ urls: string[]; index: number } | null>(null);
   const listRef = useRef<FlatList<Message>>(null);
-  const hasScrolledToInitialMessages = useRef(false);
   const bottomInset = Math.max(insets.bottom, spacing.sm);
   const keyboardGap = 0;
 
@@ -99,14 +113,14 @@ export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
     () =>
       isGroup
         ? {
-            list: () => groupsApi.listMessages(conversationId),
+            list: (before?: string | number) => groupsApi.listMessages(conversationId, before),
             send: (text: string) => groupsApi.sendText(conversationId, text),
             attach: (file: { uri: string; name: string; type: string; file?: File }, caption: string) =>
               groupsApi.sendAttachment(conversationId, file, caption),
             markRead: () => groupsApi.markRead(conversationId),
           }
         : {
-            list: () => messagesApi.listMessages(conversationId),
+            list: (before?: string | number) => messagesApi.listMessages(conversationId, before),
             send: (text: string) => messagesApi.sendText(conversationId, text),
             attach: (file: { uri: string; name: string; type: string; file?: File }, caption: string) =>
               messagesApi.sendAttachment(conversationId, file, caption),
@@ -129,11 +143,35 @@ export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
     return list.find((c) => String(c.id) === String(conversationId)) ?? null;
   }, [conversationsQuery.data, conversationId]);
 
-  const messagesQuery = useQuery({
+  // WhatsApp-style: open on the newest few days only, then pull the next
+  // older window each time the user scrolls to the top -- never the whole
+  // history at once (see CHAT_WINDOW_DAYS).
+  const messagesQuery = useInfiniteQuery({
     queryKey: messagesKey,
-    queryFn: api.list,
+    queryFn: ({ pageParam }) => api.list(pageParam),
+    initialPageParam: undefined as string | number | undefined,
+    getNextPageParam: (last) => (last.hasMore && last.nextBefore ? last.nextBefore : undefined),
     enabled: Boolean(conversationId),
   });
+
+  /** Something new arrived: re-read only the newest window and merge it
+   *  into the cache, instead of re-fetching every window scrolled through. */
+  const refreshNewest = async () => {
+    try {
+      const fresh = await api.list();
+      queryClient.setQueryData<Thread>(messagesKey, (old) => {
+        if (!old?.pages.length) return { pages: [fresh], pageParams: [undefined] };
+        const freshIds = new Set(fresh.messages.map((m) => String(m.id)));
+        return mapPages(old, (list, i) =>
+          i === 0
+            ? [...fresh.messages, ...list.filter((m) => !freshIds.has(String(m.id)))]
+            : list,
+        );
+      });
+    } catch {
+      // the next event or focus refetch catches up
+    }
+  };
 
   useSSE({
     path: '/messages/stream',
@@ -141,7 +179,47 @@ export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
     onMessage: (raw) => {
       let mine = true; // unparseable: assume it's ours and refresh
       try {
-        const m = JSON.parse(raw) as { groupId?: number; conversationId?: number };
+        const m = JSON.parse(raw) as {
+          groupId?: number;
+          conversationId?: number;
+          type?: string;
+          status?: string;
+          id?: number;
+          deletedForEveryone?: boolean;
+        };
+        // Delivered/read receipt for my messages in this chat: update the
+        // ticks in place -- no fetch, and no markRead (that would answer
+        // a receipt with a receipt).
+        if (m.type === 'receipt') {
+          if (!isGroup && String(m.conversationId ?? '') === conversationId) {
+            const read = m.status === 'read';
+            queryClient.setQueryData<Thread>(messagesKey, (old) =>
+              mapPages(old, (list) =>
+                list.map((x) =>
+                  String(x.senderId) === String(user?.id)
+                    ? { ...x, isDelivered: true, isRead: x.isRead || read }
+                    : x,
+                ),
+              ),
+            );
+          }
+          return;
+        }
+        // Deleted for everyone: swap that bubble wherever it is (it may
+        // sit in an older window that refreshNewest wouldn't touch).
+        if (m.deletedForEveryone && m.id != null) {
+          queryClient.setQueryData<Thread>(messagesKey, (old) =>
+            mapPages(old, (list) =>
+              list.map((x) =>
+                String(x.id) === String(m.id)
+                  ? { ...x, body: '', attachmentUrl: undefined, attachmentType: undefined, attachmentName: undefined, deletedForEveryone: true }
+                  : x,
+              ),
+            ),
+          );
+          refreshLists();
+          return;
+        }
         mine = isGroup
           ? String(m.groupId ?? '') === conversationId
           : !m.groupId && String(m.conversationId ?? '') === conversationId;
@@ -152,7 +230,7 @@ export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
         refreshLists(); // another chat -- just its row/badge
         return;
       }
-      void messagesQuery.refetch();
+      void refreshNewest();
       // The thread is on screen, so whatever just arrived is read --
       // otherwise the unread badge kept counting messages being looked at.
       void api.markRead().then(refreshLists, refreshLists);
@@ -197,9 +275,10 @@ export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
    *  (the stream/refetch may already have added it) and drops the
    *  pending bubble it replaces. */
   const confirmSent = (localId: string, sent: Message) => {
-    queryClient.setQueryData<Message[]>(messagesKey, (old) => {
-      const list = Array.isArray(old) ? old : [];
-      return list.some((m) => String(m.id) === String(sent.id)) ? list : [...list, sent];
+    queryClient.setQueryData<Thread>(messagesKey, (old) => {
+      if (!old?.pages.length) return { pages: [{ messages: [sent], hasMore: false }], pageParams: [undefined] };
+      const has = old.pages.some((p) => p.messages.some((m) => String(m.id) === String(sent.id)));
+      return has ? old : mapPages(old, (list, i) => (i === 0 ? [sent, ...list] : list));
     });
     setPending((prev) => prev.filter((m) => m.localId !== localId));
     void api.markRead().catch(() => undefined);
@@ -234,6 +313,9 @@ export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
       attachmentName: upload?.name,
     };
     setPending((prev) => [...prev, msg]);
+    // Jump back to the newest message (offset 0 of the inverted list) if
+    // the user had scrolled up into history.
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
     setBody('');
     setEmojiOpen(false);
     deliver(msg);
@@ -242,6 +324,42 @@ export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
   const sendText = () => {
     const text = body.trim();
     if (text) enqueue(text);
+  };
+
+  /** Long-press on a sent message: Delete for everyone (own message,
+   *  within 24 hours of sending) / Delete for me / Cancel. */
+  const askDeleteMessage = (item: Message) => {
+    if ((item as PendingMessage).localId) return; // not on the server yet
+    const mine = String(item.senderId) === String(user?.id);
+    const sentAt = new Date(item.createdAt ?? 0).getTime();
+    const forEveryone = mine && !item.deletedForEveryone && Date.now() - sentAt <= DELETE_FOR_EVERYONE_MS;
+    const run = (scope: 'me' | 'everyone') => {
+      messagesApi
+        .deleteMessage(item.id, scope)
+        .then((updated) => {
+          queryClient.setQueryData<Thread>(messagesKey, (old) =>
+            mapPages(old, (list) => scope === 'me'
+              ? list.filter((m) => String(m.id) !== String(item.id))
+              : list.map((m) => (String(m.id) === String(item.id) ? { ...m, ...updated, body: '', attachmentUrl: undefined, attachmentType: undefined, attachmentName: undefined, deletedForEveryone: true } : m))),
+          );
+          refreshLists();
+        })
+        .catch((e) => {
+          const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error;
+          appAlert('Could not delete', msg || 'Please try again.');
+        });
+    };
+    const buttons: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [];
+    if (forEveryone) buttons.push({ text: 'Delete for everyone', style: 'destructive', onPress: () => run('everyone') });
+    buttons.push({ text: 'Delete for me', style: forEveryone ? undefined : 'destructive', onPress: () => run('me') });
+    buttons.push({ text: 'Cancel', style: 'cancel' });
+    appAlert(
+      'Delete message?',
+      mine && !item.deletedForEveryone && !forEveryone
+        ? 'Messages can be deleted for everyone only within 24 hours of sending.'
+        : undefined,
+      buttons,
+    );
   };
 
   const retryPending = (msg: PendingMessage) =>
@@ -259,7 +377,8 @@ export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
     ]);
 
   // Attachments are a Premium feature (same gate as the web paperclip).
-  const canAttach = useFeature('message_attachments').enabled;
+  const attachFeature = useFeature('message_attachments');
+  const canAttach = attachFeature.enabled;
 
   const pickPhoto = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -291,15 +410,19 @@ export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
     if (!canAttach) {
       appAlert('Premium feature', 'Sending photos and PDFs in messages is included with Premium.', [
         { text: 'Not now', style: 'cancel' },
-        { text: 'View plans', onPress: () => router.push('/premium') },
+        { text: 'View plans', onPress: () => router.push(plansHref('PREMIUM')) },
       ]);
       return;
     }
-    appAlert('Attach', body.trim() ? 'Your typed message will be sent as the caption.' : undefined, [
-      { text: 'Photo', onPress: () => void pickPhoto() },
-      { text: 'PDF document', onPress: () => void pickPdf() },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    appAlert(
+      'Attach',
+      body.trim() ? 'Your typed message will be sent as the caption.' : undefined,
+      [
+        { text: 'PDF document', onPress: () => void pickPdf() },
+        { text: 'Photo', onPress: () => void pickPhoto() },
+      ],
+      { closeIcon: true },
+    );
   };
 
   const deleteMutation = useMutation({
@@ -337,29 +460,34 @@ export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
     ? group ? `${group.memberCount} members` : ''
     : online ? 'Online' : 'Offline';
 
+  /** Oldest -> newest, every loaded window merged (deduped by id). */
   const messages = useMemo<Message[]>(() => {
-    const list = Array.isArray(messagesQuery.data) ? messagesQuery.data : [];
-    const sorted = [...list].sort((a, b) => {
+    const byId = new Map<string, Message>();
+    for (const page of messagesQuery.data?.pages ?? []) {
+      for (const m of page.messages) {
+        const key = String(m.id);
+        if (!byId.has(key)) byId.set(key, m);
+      }
+    }
+    const sorted = [...byId.values()].sort((a, b) => {
       const at = new Date(a.createdAt ?? 0).getTime();
       const bt = new Date(b.createdAt ?? 0).getTime();
-      return at - bt;
+      return at - bt || Number(a.id) - Number(b.id);
     });
     // Unconfirmed sends always sit at the bottom, in the order sent.
     return [...sorted, ...pending];
   }, [messagesQuery.data, pending]);
-  const latestMessageId = messages[messages.length - 1]?.id;
 
-  useEffect(() => {
-    hasScrolledToInitialMessages.current = false;
-  }, [conversationId]);
+  /** Newest first, for the inverted list: it starts at offset 0, i.e. the
+   *  latest message, with no scroll-to-end race against unmeasured rows
+   *  (which used to leave the chat opened mid-thread). */
+  const listData = useMemo(() => [...messages].reverse(), [messages]);
 
-  useEffect(() => {
-    if (!messages.length) return;
-    requestAnimationFrame(() => {
-      listRef.current?.scrollToEnd({ animated: hasScrolledToInitialMessages.current });
-      hasScrolledToInitialMessages.current = true;
-    });
-  }, [messages.length, latestMessageId]);
+  const loadOlder = () => {
+    if (messagesQuery.hasNextPage && !messagesQuery.isFetchingNextPage) {
+      void messagesQuery.fetchNextPage();
+    }
+  };
 
   /** Every photo in the thread, so the viewer can swipe between them. */
   const openPhoto = (url: string) => {
@@ -436,31 +564,47 @@ export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
         </View>
       )}
 
-      <FlatList
-        ref={listRef}
-        style={styles.listFlex}
-        data={messages}
-        keyExtractor={(item, index) => String((item as PendingMessage).localId ?? item.id ?? index)}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-        contentContainerStyle={
-          messages.length === 0 ? styles.empty : styles.list
-        }
-        ListEmptyComponent={
-          messagesQuery.isLoading ? (
+      {/* Empty/loading states sit outside the list: an inverted FlatList
+          would draw its ListEmptyComponent upside down. */}
+      {listData.length === 0 ? (
+        <View style={[styles.listFlex, styles.empty]}>
+          {messagesQuery.isLoading ? (
             <ChatSkeleton />
           ) : (
             <EmptyState
               title="No messages"
               message={isGroup ? 'Say hello to the group.' : 'Say hello to start the chat.'}
             />
-          )
+          )}
+        </View>
+      ) : (
+      <FlatList
+        ref={listRef}
+        style={styles.listFlex}
+        data={listData}
+        inverted
+        keyExtractor={(item, index) => String((item as PendingMessage).localId ?? item.id ?? index)}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        contentContainerStyle={styles.list}
+        // Reaching the top (the inverted list's end) loads the next older
+        // window of days.
+        onEndReached={loadOlder}
+        onEndReachedThreshold={0.4}
+        // New messages at the bottom don't yank someone reading history;
+        // if they're already at (or near) the newest, follow along.
+        maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 80 }}
+        ListFooterComponent={
+          messagesQuery.isFetchingNextPage ? (
+            <ActivityIndicator style={styles.olderSpinner} color={colors.primary} />
+          ) : null
         }
         renderItem={({ item, index }) => {
           const mine = String(item.senderId) === String(user?.id);
-          const prev = index > 0 ? messages[index - 1] : null;
+          // listData is newest-first: the message above is index + 1.
+          const prev = listData[index + 1] ?? null;
           const showDay = !prev || !sameDay(prev.createdAt, item.createdAt);
-          const next = messages[index + 1];
+          const next = index > 0 ? listData[index - 1] : undefined;
           const showAvatar =
             !mine &&
             (!next ||
@@ -484,11 +628,13 @@ export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
                 pendingStatus={(item as PendingMessage).status}
                 onRetry={(item as PendingMessage).localId ? () => retryPending(item as PendingMessage) : undefined}
                 onOpenImage={openPhoto}
+                onLongPress={() => askDeleteMessage(item)}
               />
             </View>
           );
         }}
       />
+      )}
 
       <View
         style={[
@@ -511,15 +657,18 @@ export function ChatScreen({ conversationId, kind = 'dm' }: Props) {
         ) : null}
 
         <View style={styles.composer}>
-          <Pressable
-            style={styles.attachBtn}
-            onPress={openAttach}
-            accessibilityRole="button"
-            accessibilityLabel={canAttach ? 'Attach a photo or PDF' : 'Attach a photo or PDF (Premium)'}
-          >
-            <Ionicons name="attach" size={22} color={colors.textSecondary} />
-            {!canAttach ? <PremiumBadge style={styles.attachBadge} /> : null}
-          </Pressable>
+          {/* Hidden for roles no plan offers attachments to (e.g. consumers). */}
+          {attachFeature.offered ? (
+            <Pressable
+              style={styles.attachBtn}
+              onPress={openAttach}
+              accessibilityRole="button"
+              accessibilityLabel={canAttach ? 'Attach a photo or PDF' : 'Attach a photo or PDF (Premium)'}
+            >
+              <Ionicons name="attach" size={22} color={colors.textSecondary} />
+              {!canAttach ? <PremiumBadge style={styles.attachBadge} /> : null}
+            </Pressable>
+          ) : null}
 
           <View style={styles.inputWrap}>
             <TextInput
@@ -620,6 +769,7 @@ function MessageBubble({
   pendingStatus,
   onRetry,
   onOpenImage,
+  onLongPress,
 }: {
   item: Message;
   mine: boolean;
@@ -633,6 +783,8 @@ function MessageBubble({
   pendingStatus?: 'sending' | 'failed';
   onRetry?: () => void;
   onOpenImage?: (url: string) => void;
+  /** Long-press: the delete options. */
+  onLongPress?: () => void;
 }) {
   const time = formatMessageClock(item.createdAt);
   const isPdf = item.attachmentType === 'pdf' && item.attachmentUrl;
@@ -656,9 +808,26 @@ function MessageBubble({
             {name}
           </Text>
         ) : null}
+        {item.deletedForEveryone ? (
+          <Pressable
+            onLongPress={onLongPress}
+            delayLongPress={350}
+            accessibilityHint="Long press for delete options"
+            style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, styles.bubbleDeleted]}
+          >
+            <View style={styles.deletedRow}>
+              <Ionicons name="ban-outline" size={14} color={mine ? colors.white : colors.textMuted} />
+              <Text style={[styles.bubbleText, styles.deletedText, mine && styles.bubbleTextMine]}>
+                This message was deleted
+              </Text>
+            </View>
+          </Pressable>
+        ) : (
         <Pressable
-          disabled={!failed}
-          onPress={onRetry}
+          disabled={!failed && !onLongPress}
+          onPress={failed ? onRetry : undefined}
+          onLongPress={pendingStatus ? undefined : onLongPress}
+          delayLongPress={350}
           style={[
             styles.bubble,
             mine ? styles.bubbleMine : styles.bubbleTheirs,
@@ -672,6 +841,10 @@ function MessageBubble({
             <Pressable
               disabled={!!pendingStatus}
               onPress={() => onOpenImage?.(String(item.attachmentUrl))}
+              // The photo sits on top of the bubble and takes the touch, so
+              // it needs its own long-press for the delete options.
+              onLongPress={pendingStatus ? undefined : onLongPress}
+              delayLongPress={350}
               accessibilityRole="imagebutton"
               accessibilityLabel="Open photo"
             >
@@ -690,6 +863,8 @@ function MessageBubble({
               disabled={!!pendingStatus}
               // In-app browser tab rather than leaving for the browser app.
               onPress={() => void WebBrowser.openBrowserAsync(String(item.attachmentUrl))}
+              onLongPress={pendingStatus ? undefined : onLongPress}
+              delayLongPress={350}
             >
               <View style={styles.pdfIcon}>
                 <Text style={styles.pdfIconText}>PDF</Text>
@@ -709,6 +884,7 @@ function MessageBubble({
             </Text>
           ) : null}
         </Pressable>
+        )}
 
         <View style={[styles.metaRow, mine && styles.metaRowMine]}>
           {failed ? (
@@ -722,10 +898,12 @@ function MessageBubble({
               {mine && pendingStatus === 'sending' ? (
                 <Ionicons name="time-outline" size={13} color={colors.textMuted} accessibilityLabel="Sending" />
               ) : mine && showReadReceipt ? (
+                // One tick: sent. Two grey: delivered. Two blue: seen.
                 <Ionicons
-                  name="checkmark-done"
+                  name={item.isRead || item.isDelivered ? 'checkmark-done' : 'checkmark'}
                   size={14}
-                  color={item.isRead ? colors.primary : colors.textMuted}
+                  color={item.isRead ? READ_TICK_BLUE : colors.textMuted}
+                  accessibilityLabel={item.isRead ? 'Seen' : item.isDelivered ? 'Delivered' : 'Sent'}
                 />
               ) : null}
             </>
@@ -736,8 +914,17 @@ function MessageBubble({
   );
 }
 
+/** WhatsApp-style "seen" blue for read ticks. */
+const READ_TICK_BLUE = '#34B7F1';
+
+/** Sender can "Delete for everyone" this long after sending. */
+const DELETE_FOR_EVERYONE_MS = 24 * 60 * 60 * 1000;
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
+  bubbleDeleted: { opacity: 0.75 },
+  deletedRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  deletedText: { fontStyle: 'italic' },
   senderName: {
     marginBottom: 2,
     marginLeft: 4,
@@ -832,6 +1019,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   empty: { flexGrow: 1 },
+  olderSpinner: { marginVertical: spacing.md },
   dayLabel: {
     alignSelf: 'center',
     marginVertical: 12,

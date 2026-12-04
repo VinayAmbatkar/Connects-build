@@ -21,6 +21,9 @@ import { TextField } from '@/src/components/TextField';
 import { getErrorMessage } from '@/src/api/client';
 import { profileApi } from '@/src/api/profile';
 import { projectsApi } from '@/src/api/projects';
+import { useOpenVerification } from '@/src/features/verification/useOpenVerification';
+import { ProfileSavedModal } from '@/src/features/profile/ProfileSavedModal';
+import { ProjectsLockedModal } from '@/src/features/profile/ProjectsLockedModal';
 import { RoleExpertiseTab } from '@/src/features/profile/RoleExpertiseTab';
 import { BusinessVerificationCard } from '@/src/features/profile/BusinessVerificationCard';
 import {
@@ -40,6 +43,7 @@ import {
   buildCategorySelections,
   normalizeOptions,
   normalizeProfileIds,
+  readTypesBySpec,
   resolveOptionLabel,
 } from '@/src/features/profile/profileOptions';
 import { BIO_MAX_LENGTH } from '@/src/features/profile/profileSkills';
@@ -47,6 +51,8 @@ import type { ProfessionalProfile, Project } from '@/src/types/api';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 
 import { appAlert } from '@/src/components/AppDialog';
+import { useFeature } from '@/src/features/billing/useFeature';
+import { unlockFeature } from '@/src/features/billing/unlockFeature';
 import { DetailSkeleton } from '@/src/components/Skeleton';
 
 // Same steps, order and rules as the web Profile page
@@ -69,8 +75,15 @@ const ALL_TABS: TabDef[] = [
   { id: 'projects', label: 'Projects', icon: 'images-outline' },
 ];
 
-/** Consumers only have Professional Info and Get Verified on the web. */
+/** Consumers have Professional Info and Get Verified, plus Projects when
+ *  one of their plans includes project uploads (see consumerProjects). */
 const CONSUMER_TABS: MainTabId[] = ['professional', 'verification'];
+
+const CONSUMER_PROJECTS_VERIFY =
+  'Get your Verified badge first. Complete your Aadhaar verification to start adding projects to your profile.';
+
+const CONSUMER_PROJECTS_LOCKED =
+  'Showcasing projects is part of Verified membership. Get it to add your projects to your profile.';
 
 const BUSINESS_SIZES = [
   { id: '1_10', label: '1–10' },
@@ -351,13 +364,16 @@ function EditProfileTabBar({ tabs, active, locked, onPress }: TabBarProps) {
 }
 
 export function EditProfileScreen() {
-  const params = useLocalSearchParams<{ tab?: string; onboarding?: string; returnTo?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; onboarding?: string; returnTo?: string; edit?: string }>();
   const isSignupOnboarding = String(params.onboarding ?? '') === '1';
   // Arrived from the Get Verified flow to fix an Aadhaar name mismatch: a save
   // goes straight back there instead of the usual "next tab" prompts.
   const returnToVerification = params.returnTo === 'verification';
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
+  const openVerification = useOpenVerification();
+  const [savedModalOpen, setSavedModalOpen] = useState(false);
+  const [projectsLockedOpen, setProjectsLockedOpen] = useState(false);
   const [tab, setTab] = useState<MainTabId>(() => parseMainTab(params.tab));
   const [form, setForm] = useState<ProfessionalProfile>({});
   const [errors, setErrors] = useState<FormErrors>({});
@@ -408,6 +424,7 @@ export function EditProfileScreen() {
     setForm({
       ...profileQuery.data,
       ...normalizeProfileIds(raw),
+      typesBySpec: readTypesBySpec(raw.categorySelections, normalizeProfileIds(raw)),
       ...readSocial(raw),
       fullName: normalizeFullName(String(profileQuery.data.fullName ?? '')),
       emailDomains: Array.isArray(raw.emailDomains) ? raw.emailDomains.map(String) : [],
@@ -448,7 +465,16 @@ export function EditProfileScreen() {
     projects: projectsLocked,
   };
 
-  const tabs = isConsumer ? ALL_TABS.filter((t) => CONSUMER_TABS.includes(t.id)) : ALL_TABS;
+  // Consumers: Projects follows the admin feature matrix -- hidden unless a
+  // plan they can get includes project uploads, locked until theirs does.
+  const projectFeature = useFeature('project_upload');
+  const consumerProjectsShown = projectFeature.known && projectFeature.offered;
+  const consumerProjectsLocked = isConsumer && !projectFeature.inPlan;
+  const tabs = isConsumer
+    ? ALL_TABS.filter(
+        (t) => CONSUMER_TABS.includes(t.id) || (t.id === 'projects' && consumerProjectsShown),
+      )
+    : ALL_TABS;
   const activeTab: MainTabId = tabs.some((t) => t.id === tab) ? tab : 'professional';
 
   // Web progress: Professional Info / Role & Expertise / Projects (consumers: 2 steps).
@@ -474,10 +500,7 @@ export function EditProfileScreen() {
       if (roleChainLocked) {
         appAlert('This step is locked', LOCK_MESSAGES.projectsRole);
       } else {
-        appAlert('This step is locked', LOCK_MESSAGES.projectsVerify, [
-          { text: 'Not now', style: 'cancel' },
-          { text: 'Continue to Verification', onPress: () => setTab('verification') },
-        ]);
+        setProjectsLockedOpen(true);
       }
       return;
     }
@@ -525,7 +548,7 @@ export function EditProfileScreen() {
 
   const buildPayload = (): ProfessionalProfile => {
     // Drop the legacy social fields the backend never read.
-    const { socialMedia: _s, linkedIn: _l, twitter: _t, ...rest } = form;
+    const { socialMedia: _s, linkedIn: _l, twitter: _t, typesBySpec: _p, ...rest } = form;
     const tree = buildCategorySelections(form, saved?.categorySelections, specializationOptions);
     return {
       ...rest,
@@ -541,11 +564,11 @@ export function EditProfileScreen() {
   const saveMutation = useMutation({
     mutationFn: async (section: 'professional' | 'role-expertise') => {
       // Captured before saving: the refetch below flips `gatedProfile`.
-      const wasGated = gatedProfile;
+      const firstCompletion = gatedProfile;
       await profileApi.save(buildPayload());
-      return { section, wasGated };
+      return { section, firstCompletion };
     },
-    onSuccess: async ({ section, wasGated }) => {
+    onSuccess: async ({ section, firstCompletion }) => {
       // Wait for the fresh profile so the step locks reflect the save.
       await queryClient.invalidateQueries({ queryKey: ['my-profile'] });
       // Employment type decides the verification flow.
@@ -565,16 +588,10 @@ export function EditProfileScreen() {
           { text: 'Later', style: 'cancel' },
           { text: 'Continue', onPress: () => setTab('role-expertise') },
         ]);
-      } else if (
-        section === 'role-expertise' &&
-        wasGated &&
-        queryClient.getQueryData<ProfessionalProfile>(['my-profile'])?.profileComplete
-      ) {
-        // This save is what completed the profile -- everything unlocks now.
-        appAlert('Your profile is ready', 'You can now use everything on CoBilds.', [
-          { text: 'Add licenses', style: 'cancel', onPress: () => setTab('credentials') },
-          { text: 'Go to Home', onPress: () => router.replace('/(tabs)/feed') },
-        ]);
+      } else if (section === 'role-expertise' && firstCompletion && !kycProgress.complete) {
+        // Only the save that first completes the profile; later edits get
+        // the short message below.
+        setSavedModalOpen(true);
       } else if (section === 'role-expertise') {
         appAlert('Role & Expertise saved', 'Next: add your licenses and certifications.', [
           { text: 'Later', style: 'cancel' },
@@ -590,6 +607,21 @@ export function EditProfileScreen() {
   const onSave = () => {
     const section = activeTab === 'role-expertise' ? 'role-expertise' : 'professional';
     const nextErrors = section === 'professional' ? validateProfessional() : validateRole();
+    // The chosen way of working may need more Professional Info (a work
+    // email, a firm location). Ask for it before saving, or the saved
+    // profile would be incomplete and this step would lock.
+    if (section === 'role-expertise' && !isConsumer && !Object.keys(nextErrors).length) {
+      const missing = validateProfessional();
+      if (Object.keys(missing).length) {
+        setErrors(missing);
+        setTab('professional');
+        appAlert(
+          'One more step',
+          `${Object.values(missing).join('\n')}\n\nThen tap Save to keep your changes.`,
+        );
+        return;
+      }
+    }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
       appAlert('A few details are missing', Object.values(nextErrors).join('\n'));
@@ -866,10 +898,31 @@ export function EditProfileScreen() {
                   Only visible to you. You'll confirm it with a one-time code in Get Verified.
                 </Text>
               ) : null}
+              {String(form.role ?? '').toUpperCase() === 'CONSULTANTS' ? (
+                <View style={styles.hintUnderField}>
+                  <Text style={styles.fieldHint}>Don't have a work email?</Text>
+                  <Pressable
+                    testID="switch-to-individual"
+                    accessibilityRole="button"
+                    hitSlop={6}
+                    onPress={() => {
+                      set('employmentType', 'INDIVIDUAL_CONSULTANT');
+                      setErrors((p) => ({ ...p, workEmail: undefined }));
+                      appAlert(
+                        'Individual consultant selected',
+                        'No work email needed. Check your details, then tap Save.',
+                      );
+                    }}
+                  >
+                    <Text style={styles.linkText}>Select Individual consultant</Text>
+                  </Pressable>
+                </View>
+              ) : null}
             </View>
           ) : null}
 
-          {isBusinessFlow ? (
+          {/* Not before the profile is at least partially complete. */}
+          {isBusinessFlow && saved?.profileComplete ? (
             <View style={styles.fieldBlock}>
               <FieldLabel>
                 Whitelisted employee email domains{' '}
@@ -960,6 +1013,7 @@ export function EditProfileScreen() {
       />
       {roleUsesEmploymentType(form.role) ? (
         <EmploymentTypePicker
+          role={form.role}
           value={form.employmentType}
           savedValue={saved?.employmentType}
           onChange={(value) => set('employmentType', value)}
@@ -993,6 +1047,7 @@ export function EditProfileScreen() {
         }
         return (
           <RoleExpertiseTab
+            openEditor={params.edit === '1' && !!optionsQuery.data}
             form={form}
             options={optionsQuery.data}
             onChange={(next) => {
@@ -1053,6 +1108,25 @@ export function EditProfileScreen() {
         );
 
       case 'projects':
+        if (consumerProjectsLocked) {
+          return (
+            <LockedPanel
+              message={CONSUMER_PROJECTS_LOCKED}
+              actionLabel="Unlock projects"
+              onAction={() => void unlockFeature('project_upload')}
+            />
+          );
+        }
+        // Consumers also need the Verified badge (Aadhaar) before adding projects.
+        if (isConsumer && !kycProgress.complete) {
+          return (
+            <LockedPanel
+              message={CONSUMER_PROJECTS_VERIFY}
+              actionLabel="Continue to Verification"
+              onAction={() => setTab('verification')}
+            />
+          );
+        }
         if (projectsLocked) {
           return roleChainLocked ? (
             <LockedPanel
@@ -1132,7 +1206,7 @@ export function EditProfileScreen() {
               <View style={styles.verificationPromoWrap}>
                 <BusinessVerificationCard
                   progress={kycProgress}
-                  onPress={() => router.push('/verification')}
+                  onPress={() => openVerification()}
                 />
               </View>
             )}
@@ -1300,6 +1374,34 @@ export function EditProfileScreen() {
           );
         })}
       </BottomSheet>
+
+      <ProjectsLockedModal
+        visible={projectsLockedOpen}
+        flow={liveFlow}
+        onVerify={() => {
+          setProjectsLockedOpen(false);
+          setTab('verification');
+        }}
+        onClose={() => setProjectsLockedOpen(false)}
+      />
+
+      <ProfileSavedModal
+        visible={savedModalOpen}
+        onVerify={() => {
+          setSavedModalOpen(false);
+          setTab('verification');
+        }}
+        onAddProjects={() => {
+          setSavedModalOpen(false);
+          // Still locked until verified: this explains that and offers it.
+          onTabPress('projects');
+        }}
+        onExplore={() => {
+          setSavedModalOpen(false);
+          router.replace('/(tabs)/feed');
+        }}
+        onClose={() => setSavedModalOpen(false)}
+      />
     </SafeAreaView>
   );
 }

@@ -1,13 +1,15 @@
+import { plansHref } from '@/src/features/billing/plansHref';
 import { alertApiError } from '@/src/features/billing/featureLocked';
 import { useFreemiumStore } from '@/src/features/billing/freemiumStore';
 import type { FreemiumOffer } from '@/src/api/freemium';
 import { useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
+  ActivityIndicator,
   Linking,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -45,6 +47,8 @@ import {
 } from '@/src/features/profile/profileOptions';
 import { getTopSkillLabels } from '@/src/features/profile/profileSkills';
 import { useAuthStore } from '@/src/store/authStore';
+import { getWebOrigin, PLAY_STORE_URL } from '@/src/constants/app';
+import { shareMyProfile } from '@/src/features/profile/shareProfile';
 import type { Connection, Project } from '@/src/types/api';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 
@@ -307,6 +311,25 @@ export function PublicProfileScreen({ userId, focus }: Props) {
     !isIncomingRequest;
   const canAccept = isIncomingRequest;
 
+  /** Share sheet with this profile's public web link. Anyone can open it
+   *  without an account: they see the profile with contacts and projects
+   *  blurred, and are asked to log in or get the app. */
+  const shareProfile = () => {
+    if (isOwnProfile) {
+      void shareMyProfile(userId, profile?.fullName);
+      return;
+    }
+    const name = profile?.fullName?.trim() || 'this professional';
+    const url = `${getWebOrigin()}/u/${encodeURIComponent(String(userId))}`;
+    void Share.share({
+      title: `${name} on COBILDS`,
+      message: `Check out ${name}'s profile on COBILDS:
+${url}
+
+Get the app: ${PLAY_STORE_URL}`,
+    }).catch(() => undefined);
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.topBar}>
@@ -329,13 +352,23 @@ export function PublicProfileScreen({ userId, focus }: Props) {
           </Pressable>
         ) : null}
         <Pressable
+          onPress={shareProfile}
+          disabled={!profile}
+          hitSlop={4}
+          style={styles.shareBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Share profile"
+        >
+          <Ionicons name="share-social-outline" size={25} color={colors.text} />
+        </Pressable>
+        <Pressable
           onPress={() => setMoreOpen(true)}
           accessibilityRole="button"
           accessibilityLabel="More options"
-          hitSlop={10}
-          style={styles.topBtn}
+          hitSlop={{ top: 10, bottom: 10, left: 0, right: 10 }}
+          style={styles.moreBtn}
         >
-          <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
+          <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
         </Pressable>
       </View>
 
@@ -561,7 +594,28 @@ export function PublicProfileScreen({ userId, focus }: Props) {
               <ProfileCertificationsSection profile={profile} isOwner={isOwnProfile} />
             </FocusHighlight>
 
-            {(email || website || linkedIn) ? (
+            {/* Contacts are for accepted connections only. The placeholders
+                are not the real details. */}
+            {!isOwnProfile && !isConnected && !lockedOffer ? (
+              <ProfileSectionCard title="Contact">
+                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  {(['mail-outline', 'call-outline'] as const).map((icon, i) => (
+                    <View key={icon} style={styles.contactRow}>
+                      <Ionicons name={icon} size={18} color={colors.textMuted} />
+                      <View style={[styles.blurBar, { width: i === 0 ? '65%' : '45%' }]} />
+                    </View>
+                  ))}
+                </View>
+                <View style={styles.contactRow}>
+                  <Ionicons name="lock-closed" size={16} color={colors.primary} />
+                  <Text style={styles.contactLockText}>
+                    {isPending || isIncomingRequest
+                      ? 'Contact details show once the connection request is accepted.'
+                      : 'Send a connection request to view details.'}
+                  </Text>
+                </View>
+              </ProfileSectionCard>
+            ) : (isOwnProfile || isConnected) && (email || website || linkedIn) ? (
               <ProfileSectionCard title="Contact">
                 {email ? (
                   <Pressable
@@ -719,7 +773,7 @@ function LockedContactCard({ offer }: { offer: FreemiumOffer }) {
   const showCta = !!offer.cta_label && (offer.cta_action === 'CLAIM' || offer.cta_action === 'OPEN_PLANS');
   const onPress = () => {
     if (offer.cta_action === 'CLAIM') void claim(offer.feature);
-    else router.push('/premium');
+    else router.push(plansHref(offer.feature));
   };
   return (
     <View style={styles.lockedCard}>
@@ -817,6 +871,21 @@ const styles = StyleSheet.create({
   },
   topBtn: {
     width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // Bigger target than the other header icons, with a gap before the
+  // (narrow, vertical) more button so taps on Share don't hit it.
+  shareBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing.sm,
+  },
+  moreBtn: {
+    width: 28,
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1053,6 +1122,13 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.border,
     marginVertical: spacing.md,
+  },
+  blurBar: { height: 12, borderRadius: 6, backgroundColor: colors.border, opacity: 0.8 },
+  contactLockText: {
+    flex: 1,
+    fontFamily: typography.fontFamily.semibold,
+    fontSize: typography.size.sm,
+    color: colors.textSecondary,
   },
   contactRow: {
     flexDirection: 'row',

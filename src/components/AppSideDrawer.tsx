@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/src/components/Avatar';
 import { LogoMark } from '@/src/features/onboarding/LogoMark';
 import { useAuthStore } from '@/src/store/authStore';
+import { useFeature } from '@/src/features/billing/useFeature';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 
 type Props = {
@@ -25,6 +26,9 @@ const NAV_ITEMS: Array<{
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
   href: Href;
+  /** Plan feature behind this item: hidden when the role can't get it,
+   *  shown with a lock until the plan includes it. */
+  feature?: string;
 }> = [
   { label: 'Home', icon: 'home-outline', href: '/(tabs)/feed' },
   { label: 'Discover', icon: 'search-outline', href: '/(tabs)/vendors' },
@@ -33,7 +37,7 @@ const NAV_ITEMS: Array<{
   { label: 'Messages', icon: 'chatbubble-ellipses-outline', href: '/(tabs)/messages' },
   { label: 'My Profile', icon: 'person-outline', href: '/(tabs)/profile' },
   { label: 'Saved profiles', icon: 'bookmark-outline', href: '/favourites' as Href },
-  { label: 'My advertisement', icon: 'megaphone-outline', href: '/ads' as Href },
+  { label: 'My advertisement', icon: 'megaphone-outline', href: '/ads' as Href, feature: 'advertisement' },
   { label: 'Plans & billing', icon: 'card-outline', href: '/premium' as Href },
 ];
 
@@ -44,6 +48,8 @@ const CLOSE_MS = 220;
 export function AppSideDrawer({ visible, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
+  const ads = useFeature('advertisement');
+  const navItems = NAV_ITEMS.filter((item) => item.feature !== 'advertisement' || ads.offered);
   const [mounted, setMounted] = useState(visible);
   const slideX = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
@@ -136,7 +142,7 @@ export function AppSideDrawer({ visible, onClose }: Props) {
               <LogoMark size={34} />
               <View>
                 <Text style={styles.brandName}>COBILDS</Text>
-                <Text style={styles.brandSub}>NETWORK</Text>
+                <Text style={styles.brandSub} numberOfLines={1}>CONNECT TO BUILD</Text>
               </View>
             </View>
             <Pressable onPress={requestClose} hitSlop={10} style={styles.closeBtn}>
@@ -160,7 +166,7 @@ export function AppSideDrawer({ visible, onClose }: Props) {
           </Pressable>
 
           <View style={styles.nav}>
-            {NAV_ITEMS.map((item) => (
+            {navItems.map((item) => (
               <Pressable
                 key={item.label}
                 style={styles.navItem}
@@ -168,6 +174,9 @@ export function AppSideDrawer({ visible, onClose }: Props) {
               >
                 <Ionicons name={item.icon} size={20} color={colors.text} />
                 <Text style={styles.navLabel}>{item.label}</Text>
+                {item.feature === 'advertisement' && ads.known && !ads.inPlan ? (
+                  <Ionicons name="lock-closed" size={13} color={colors.textMuted} style={styles.navLock} />
+                ) : null}
               </Pressable>
             ))}
           </View>
@@ -243,7 +252,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.bold,
     fontSize: 9,
     color: colors.primary,
-    letterSpacing: 1.4,
+    letterSpacing: 0.6,
   },
   closeBtn: {
     width: 36,
@@ -288,6 +297,9 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.semibold,
     fontSize: typography.size.sm,
     color: colors.text,
+  },
+  navLock: {
+    marginLeft: 'auto',
   },
   bottom: {
     gap: spacing.sm,

@@ -1,3 +1,4 @@
+import { plansHref } from '@/src/features/billing/plansHref';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { router } from 'expo-router';
@@ -123,7 +124,7 @@ export const useFreemiumStore = create<FreemiumState>((set, get) => ({
       return;
     }
     set({ popup: null });
-    if (p.ctaAction === 'OPEN_PLANS') router.push('/premium');
+    if (p.ctaAction === 'OPEN_PLANS') router.push(plansHref(p.feature));
   },
 
   claim: async (feature) => {
@@ -147,7 +148,7 @@ export const useFreemiumStore = create<FreemiumState>((set, get) => ({
       if (status === 409 || status === 403) {
         // Campaign switched off (or not for this account) since the offer
         // was shown: the paid plans are the way in now.
-        router.push('/premium');
+        router.push(plansHref(feature));
       } else {
         const msg = axios.isAxiosError(err) ? (err.response?.data as { error?: string } | undefined)?.error : undefined;
         set({ notice: { kind: 'error', text: msg || 'Something went wrong, please try again.' } });

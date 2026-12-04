@@ -1,7 +1,8 @@
+import { QueryClient } from '@tanstack/react-query';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { act, render } from '@testing-library/react-native';
 import { VerifiedName } from '@/src/components/VerifiedName';
-import { isProfileIncompleteError } from '@/src/features/profile/profileGate';
+import { isProfileIncompleteError, resetProfileGatedQueries } from '@/src/features/profile/profileGate';
 import { routeForNotification } from '@/src/notifications/push';
 import { getErrorMessage } from '@/src/api/client';
 
@@ -53,5 +54,19 @@ describe('VerifiedName', () => {
     const plain = render(<VerifiedName name="Ravi" verified={false} />);
     await act(async () => {});
     expect(plain.queryByTestId('verified-tick')).toBeNull();
+  });
+});
+
+describe('after the profile is completed', () => {
+  it('drops only the queries the profile gate refused', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    const fail = (key: string, error: unknown) =>
+      client.prefetchQuery({ queryKey: [key], queryFn: () => Promise.reject(error) });
+    await fail('feed', apiError(403, { code: 'PROFILE_INCOMPLETE' }));
+    await fail('other', apiError(500, {}));
+    await resetProfileGatedQueries(client);
+    expect(client.getQueryState(['feed'])?.error).toBeNull();
+    expect(client.getQueryState(['other'])?.error).not.toBeNull();
+    client.clear();
   });
 });

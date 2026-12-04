@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { usePullToRefresh } from '@/src/hooks/usePullToRefresh';
+import { useOpenVerification } from '@/src/features/verification/useOpenVerification';
 import { router, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
@@ -147,6 +148,7 @@ export function MyProfileScreen() {
   // account doesn't flash "Get Verified" first.
   const showVerificationCard = !isVerified && !kycLoading;
 
+  const openVerification = useOpenVerification();
   const openEdit = () => router.push('/edit-profile');
   const openEditAbout = () => router.push('/edit-about');
   const openExpertise = () => router.push('/edit-profile?tab=role-expertise');
@@ -160,7 +162,7 @@ export function MyProfileScreen() {
         <Text style={styles.topTitle}>My Profile</Text>
         <View style={styles.topActions}>
           <Pressable
-            onPress={() => void shareMyProfile(profile?.fullName)}
+            onPress={() => void shareMyProfile(user?.id, profile?.fullName)}
             hitSlop={8}
             style={styles.topBtn}
             accessibilityRole="button"
@@ -253,7 +255,7 @@ export function MyProfileScreen() {
               {showVerificationCard && (
                 <BusinessVerificationCard
                   progress={kycProgress}
-                  onPress={() => router.push('/verification')}
+                  onPress={() => openVerification()}
                 />
               )}
               <ProfileInsightsCard />
@@ -282,7 +284,10 @@ export function MyProfileScreen() {
                 )}
               </View>
 
-              <TopSkillsCard skills={topSkills} onPress={openExpertise} />
+              <TopSkillsCard
+                skills={topSkills}
+                onPress={() => router.push('/edit-profile?tab=role-expertise&edit=1')}
+              />
 
               <ProfileFeaturedSection
                 events={events}

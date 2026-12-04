@@ -565,6 +565,8 @@ export function useConsultantKyc(status?: VerificationStatusResponse, defaultLeg
   const [licensingAuthority, setLicensingAuthority] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
   const [certifications, setCertifications] = useState('');
+  // What the uploaded proof is -- shown to the admin reviewing it.
+  const [documentName, setDocumentName] = useState('');
   const [documents, setDocuments] = useState<PickedDocument[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -600,7 +602,7 @@ export function useConsultantKyc(status?: VerificationStatusResponse, defaultLeg
   }, []);
 
   const canSubmit =
-    !!legalName.trim() && !!licenseNumber.trim() && documents.length > 0 && !submitting;
+    !!legalName.trim() && !!licenseNumber.trim() && !!documentName.trim() && documents.length > 0 && !submitting;
 
   const submit = useCallback(async () => {
     if (inFlight.current) return;
@@ -610,6 +612,10 @@ export function useConsultantKyc(status?: VerificationStatusResponse, defaultLeg
     }
     if (!documents.length) {
       setError('Attach your licence and proof of consultancy (PDF).');
+      return;
+    }
+    if (!documentName.trim()) {
+      setError('Enter the name of the document you are uploading.');
       return;
     }
     inFlight.current = true;
@@ -627,6 +633,7 @@ export function useConsultantKyc(status?: VerificationStatusResponse, defaultLeg
         }[],
         licensingAuthority.trim() || undefined,
         certifications.trim() || undefined,
+        documentName.trim(),
       );
       setDocuments([]);
       refresh();
@@ -636,7 +643,7 @@ export function useConsultantKyc(status?: VerificationStatusResponse, defaultLeg
       inFlight.current = false;
       setSubmitting(false);
     }
-  }, [legalName, licenseNumber, documents, licensingAuthority, certifications, refresh]);
+  }, [legalName, licenseNumber, documents, licensingAuthority, certifications, documentName, refresh]);
 
   return {
     review,
@@ -656,6 +663,11 @@ export function useConsultantKyc(status?: VerificationStatusResponse, defaultLeg
     },
     certifications,
     setCertifications,
+    documentName,
+    setDocumentName: (value: string) => {
+      setDocumentName(value);
+      setError(null);
+    },
     documents,
     addDocuments,
     removeDocument,

@@ -1,3 +1,4 @@
+import { useOpenVerification } from '@/src/features/verification/useOpenVerification';
 import { useEffect, useRef, useState } from 'react';
 import {
   Image,
@@ -12,6 +13,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useProjectsLock } from '@/src/features/profile/profileLocks';
+import { unlockFeature } from '@/src/features/billing/unlockFeature';
 import { Button } from '@/src/components/Button';
 import { KeyboardAwareScrollView } from '@/src/components/KeyboardAwareScrollView';
 import { LocationAutocomplete } from '@/src/components/LocationAutocomplete';
@@ -151,6 +153,7 @@ function ProjectListItem({
 }
 
 export default function ProjectsScreen() {
+  const openVerification = useOpenVerification();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<ProjectForm>(EMPTY_FORM);
   const [pendingPhotos, setPendingPhotos] = useState<PickedProjectPhoto[]>([]);
@@ -327,14 +330,18 @@ export default function ProjectsScreen() {
           </View>
           <Text style={styles.lockedTitle}>Projects are locked</Text>
           <Text style={styles.lockedBody}>{projectsLock.message}</Text>
-          <Button
-            title={projectsLock.needsRoleExpertise ? 'Complete Role & Expertise' : 'Continue to Verification'}
-            onPress={() =>
-              router.replace(
-                projectsLock.needsRoleExpertise ? '/edit-profile?tab=role-expertise' : '/verification',
-              )
-            }
-          />
+          {projectsLock.needsPlan ? (
+            <Button title="Unlock projects" onPress={() => void unlockFeature('project_upload')} />
+          ) : (
+            <Button
+              title={projectsLock.needsRoleExpertise ? 'Complete Role & Expertise' : 'Continue to Verification'}
+              onPress={() =>
+                projectsLock.needsRoleExpertise
+                  ? router.replace('/edit-profile?tab=role-expertise')
+                  : openVerification('replace')
+              }
+            />
+          )}
           <Button title="Go back" variant="ghost" onPress={() => router.back()} />
         </View>
       </SafeAreaView>

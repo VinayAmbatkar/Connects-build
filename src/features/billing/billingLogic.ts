@@ -1,4 +1,4 @@
-import type { FeatureAccess, ProductStatus } from '@/src/api/billing';
+import type { BillingPlans, FeatureAccess, ProductStatus } from '@/src/api/billing';
 
 /** "₹1,899" from paise. */
 export function formatInr(amountPaise: number): string {
@@ -45,6 +45,24 @@ export function includedFeatures(features: FeatureAccess[]): string[] {
   return features
     .filter((f) => f.enabled && (f.kind === 'BOOL' || f.limit > 0))
     .map((f) => (f.kind === 'LIMIT' ? `${f.label} (up to ${f.limit})` : f.label));
+}
+
+/** Drops features no plan shown here includes -- e.g. Premium-only
+ *  features for consumers, who can't buy Premium -- so they're never listed,
+ *  not even as locked rows that would send people after a plan they can't
+ *  get. The backend filters too; this covers older backends. */
+export function offeredPlans(plans: BillingPlans): BillingPlans {
+  const included = (f: FeatureAccess) => f.enabled && (f.kind === 'BOOL' || f.limit > 0);
+  const keys = new Set<string>();
+  for (const list of [plans.free_features ?? [], ...plans.products.map((p) => p.features)]) {
+    for (const f of list) if (included(f)) keys.add(f.key);
+  }
+  const keep = (list: FeatureAccess[]) => list.filter((f) => keys.has(f.key));
+  return {
+    ...plans,
+    free_features: keep(plans.free_features ?? []),
+    products: plans.products.map((p) => ({ ...p, features: keep(p.features) })),
+  };
 }
 
 /** Features this tier doesn't include -- the complement of includedFeatures,

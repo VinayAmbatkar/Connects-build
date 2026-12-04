@@ -30,6 +30,8 @@ export type ProfessionalProfile = {
   /** Set when the viewer's plan doesn't include full profiles: the rest of
    *  this object is the redacted profile and `offer` says what to show. */
   lockedFeature?: string;
+  /** Contacts are hidden until the connection request is accepted. */
+  connectionRequired?: boolean;
   offer?: import('@/src/api/freemium').FreemiumOffer;
   projectCount?: number;
   fullName?: string;
@@ -59,6 +61,8 @@ export type ProfessionalProfile = {
   licenses?: Credential[];
   certifications?: Credential[];
   categorySelections?: unknown[];
+  /** App-only editing state; never sent to the backend. */
+  typesBySpec?: Record<string, string[]>;
   linkedIn?: string;
   instagram?: string;
   twitter?: string;
@@ -227,6 +231,8 @@ export type Message = {
   senderId?: string | number;
   recipientId?: string | number;
   isRead?: boolean;
+  /** The recipient's app has it (two grey ticks); isRead turns them blue. */
+  isDelivered?: boolean;
   createdAt?: string;
   attachmentUrl?: string;
   attachmentType?: 'image' | 'pdf' | 'audio' | string;
@@ -235,6 +241,8 @@ export type Message = {
   groupId?: number;
   /** Who wrote it -- filled for group messages. */
   senderName?: string;
+  /** The sender deleted it for everyone: show "This message was deleted". */
+  deletedForEveryone?: boolean;
   [key: string]: unknown;
 };
 

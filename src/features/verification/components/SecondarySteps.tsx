@@ -451,6 +451,13 @@ export function ConsultantStep({ consultant }: { consultant: ConsultantKyc }) {
           onChangeText={consultant.setCertifications}
           placeholder="e.g. LEED AP, PMP"
         />
+        <Field
+          testID="consultant-document-name"
+          label="Document name"
+          value={consultant.documentName}
+          onChangeText={consultant.setDocumentName}
+          placeholder="e.g. COA licence certificate"
+        />
 
         <View>
           <FieldLabel>Documents</FieldLabel>

@@ -39,7 +39,7 @@ import { colors, spacing, typography, radius } from '@/src/theme/tokens';
 
 import { appAlert } from '@/src/components/AppDialog';
 import { usePlaceLabel } from '@/src/hooks/usePlaceLabels';
-import { getWebOrigin } from '@/src/constants/app';
+import { getWebOrigin, PLAY_STORE_URL } from '@/src/constants/app';
 type Props = {
   item: EventItem;
   authorName?: string;
@@ -184,15 +184,18 @@ export function ActivityPostCard({
   const handleShare = useCallback(async () => {
     // The link goes inside the message: Android ignores Share's `url`
     // field (iOS-only), so it used to share the text with no link at all.
-    // The site has no per-post page, so this points at COBILDS itself.
+    // /e/:id is the web's public post page: anyone can read it, and a
+    // logged-out visitor is offered the app or the web sign-in.
     const siteUrl = Platform.OS === 'web' ? window.location.origin : getWebOrigin();
+    const postUrl = `${siteUrl}/e/${encodeURIComponent(String(item.id))}`;
     const shareTitle = item.title?.trim() || 'A post on COBILDS';
     const snippet = body.length > 200 ? `${body.slice(0, 200).trimEnd()}…` : body;
     const author = item.authorName ? ` by ${item.authorName}` : '';
     const shareMessage = [
       `${shareTitle}${author}`,
       snippet,
-      `See more on COBILDS: ${siteUrl}`,
+      `See more on COBILDS: ${postUrl}`,
+      `Get the app: ${PLAY_STORE_URL}`,
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -233,8 +236,7 @@ export function ActivityPostCard({
     }
   }, [item.id, queryClient]);
 
-  const handleMoreOptions = useCallback(() => {
-    if (!viewingOwn) return;
+  const confirmDelete = useCallback(() => {
     appAlert('Delete post?', 'This action cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -243,7 +245,20 @@ export function ActivityPostCard({
         onPress: handleDelete,
       },
     ]);
-  }, [viewingOwn, handleDelete]);
+  }, [handleDelete]);
+
+  /** Your own post's "..." menu: Edit or Delete. */
+  const handleMoreOptions = useCallback(() => {
+    appAlert(
+      'Post options',
+      undefined,
+      [
+        { text: 'Delete post', style: 'destructive', onPress: confirmDelete },
+        { text: 'Edit post', onPress: () => router.push(`/edit-event/${encodeURIComponent(String(item.id))}` as Href) },
+      ],
+      { closeIcon: true },
+    );
+  }, [confirmDelete, item.id]);
 
   const onCommentCountChange = useCallback(
     (delta: number) => {
@@ -321,15 +336,18 @@ export function ActivityPostCard({
             </View>
           </View>
         </Pressable>
-        <Pressable
-          hitSlop={10}
-          onPress={handleMoreOptions}
-          style={styles.moreBtn}
-          accessibilityRole="button"
-          accessibilityLabel={viewingOwn ? 'Post options' : 'More options'}
-        >
-          <Ionicons name="ellipsis-horizontal" size={20} color={colors.textSecondary} />
-        </Pressable>
+        {/* Edit / delete: only the author has anything to do here. */}
+        {viewingOwn ? (
+          <Pressable
+            hitSlop={10}
+            onPress={handleMoreOptions}
+            style={styles.moreBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Post options"
+          >
+            <Ionicons name="ellipsis-horizontal" size={20} color={colors.textSecondary} />
+          </Pressable>
+        ) : null}
       </View>
 
       {item.title || body ? (

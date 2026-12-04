@@ -37,6 +37,10 @@ export interface BillingMe {
   verified: ProductStatus;
   premium: ProductStatus;
   features: FeatureAccess[];
+  /** Features this role can get at all -> the cheapest tier that unlocks
+   *  each (admin feature matrix). Missing key = not available to this role:
+   *  hide it. Absent on older backends. */
+  offered_features?: Record<string, BillingTier>;
   /** Freemium: present while this user can still "Claim it free";
    *  claim_products are what a claim gives. */
   claim_offer?: import('@/src/api/freemium').FreemiumOffer;
@@ -122,7 +126,18 @@ export interface BillingReceipt {
 }
 
 export const billingApi = {
-  me: () => apiClient.get<BillingMe>('/billing/me').then((r) => r.data),
+  // Older backends don't send offered_features: work it out from the plans
+  // this role can see, so features no plan offers stay hidden.
+  me: async () => {
+    const me = (await apiClient.get<BillingMe>('/billing/me')).data;
+    if (me.offered_features) return me;
+    try {
+      const plans = (await apiClient.get<BillingPlans>('/billing/plans')).data;
+      return { ...me, offered_features: offeredFromPlans(plans) };
+    } catch {
+      return me;
+    }
+  },
   plans: () => apiClient.get<BillingPlans>('/billing/plans').then((r) => r.data),
   createOrder: (product: BillingProduct, interval: BillingInterval, idempotencyKey: string) =>
     apiClient
@@ -137,3 +152,17 @@ export const billingApi = {
   receipt: (paymentId: number) =>
     apiClient.get<BillingReceipt>(`/billing/payments/${paymentId}/receipt`).then((r) => r.data),
 };
+
+/** offered_features computed from GET /billing/plans: each feature some
+ *  shown plan includes -> the cheapest such tier. */
+export function offeredFromPlans(plans: BillingPlans): Record<string, BillingTier> {
+  const out: Record<string, BillingTier> = {};
+  const inc = (f: FeatureAccess) => f.enabled && (f.kind !== 'LIMIT' || f.limit > 0);
+  const lists: [BillingTier, FeatureAccess[]][] = [
+    ['FREE', plans.free_features ?? []],
+    ['VERIFIED', plans.products.find((p) => p.tier === 'VERIFIED')?.features ?? []],
+    ['PREMIUM', plans.products.find((p) => p.tier === 'PREMIUM')?.features ?? []],
+  ];
+  for (const [tier, list] of lists) for (const f of list) if (inc(f) && !(f.key in out)) out[f.key] = tier;
+  return out;
+}

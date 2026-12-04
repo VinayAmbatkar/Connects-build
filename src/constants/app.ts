@@ -6,7 +6,7 @@ import type { Ionicons } from '@expo/vector-icons';
 export const LEGAL = {
   privacyUrl: 'https://www.cobilds.com/privacy-policy',
   termsUrl: 'https://www.cobilds.com/terms-and-conditions',
-  supportEmail: 'support@connexbuild.com',
+  supportEmail: 'support@cobilds.com',
 };
 
 export const APP_NAME = 'COBILDS';
@@ -119,3 +119,6 @@ export function getGoogleWebClientId() {
 export function getGoogleIosClientId() {
   return process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || undefined;
 }
+
+/** COBILDS on Google Play (live). */
+export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.cobilds.com';

@@ -1,4 +1,4 @@
-import { buildCategorySelections } from '@/src/features/profile/profileOptions';
+import { buildCategorySelections, canonicalOptionId } from '@/src/features/profile/profileOptions';
 
 describe('buildCategorySelections', () => {
   it('nests selected specializations under their discipline', () => {
@@ -63,5 +63,31 @@ describe('buildCategorySelections', () => {
         [],
       ),
     ).toBeNull();
+  });
+});
+
+describe('per-specialization project types', () => {
+  const specs = [
+    { id: 'ARCHITECT', label: 'Architect', disciplineId: 'DESIGNERS' },
+    { id: 'INTERIOR', label: 'Interior', disciplineId: 'DESIGNERS' },
+  ];
+
+  it('saves each specialization with only its own project types', () => {
+    const tree = buildCategorySelections(
+      {
+        disciplineIds: ['DESIGNERS'],
+        specializationIds: ['ARCHITECT', 'INTERIOR'],
+        typesBySpec: {
+          [canonicalOptionId('ARCHITECT')]: ['RESIDENTIAL'],
+          [canonicalOptionId('INTERIOR')]: ['HOSPITALITY'],
+        },
+      },
+      [],
+      specs as never,
+    );
+    expect(tree?.[0].specializations.map((s) => s.projectTypes)).toEqual([
+      ['RESIDENTIAL'],
+      ['HOSPITALITY'],
+    ]);
   });
 });

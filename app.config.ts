@@ -39,6 +39,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // and composer move together instead of applying a second manual lift.
     softwareKeyboardLayoutMode: 'resize',
     googleServicesFile,
+    // Shared profile and post links open in the app (Android App Links). Verified
+    // against the web app's /.well-known/assetlinks.json.
+    intentFilters: [
+      {
+        action: 'VIEW',
+        autoVerify: true,
+        data: ['www.cobilds.com', 'cobilds.com'].flatMap((host) =>
+          // Shared profiles (/u/) and posts (/e/).
+          ['/u/', '/e/'].map((pathPrefix) => ({ scheme: 'https', host, pathPrefix })),
+        ),
+        category: ['BROWSABLE', 'DEFAULT'],
+      },
+    ],
     adaptiveIcon: {
       backgroundColor: '#FFFFFF',
       foregroundImage: './assets/images/android-icon-foreground.png',

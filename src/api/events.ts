@@ -182,11 +182,20 @@ export const eventsApi = {
       .post(`/events/${id}/image`, formData, { timeout: 60000 })
       .then((r) => r.data),
 
-  /** 2–4 photos after create (field name `photos`, same as web). */
-  uploadPhotos: (id: string | number, formData: FormData) =>
+  /** 2–4 photos after create (field name `photos`, same as web).
+   *  `append` (editing): add to the photos already on the post, up to 4. */
+  uploadPhotos: (id: string | number, formData: FormData, opts?: { append?: boolean }) =>
     apiClient
-      .post(`/events/${id}/photos`, formData, { timeout: 60000 })
+      .post(`/events/${id}/photos`, formData, {
+        timeout: 60000,
+        params: opts?.append ? { append: 1 } : undefined,
+      })
       .then((r) => r.data),
+
+  /** Remove one photo, the cover image or the video from your post; the
+   *  server deletes the stored file too. */
+  removeMedia: (id: string | number, url: string) =>
+    apiClient.delete(`/events/${id}/media`, { params: { url } }).then((r) => r.data),
 
   /** Single video after create (field name `video`, same as web). */
   uploadVideo: (id: string | number, formData: FormData) =>

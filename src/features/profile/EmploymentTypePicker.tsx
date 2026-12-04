@@ -24,14 +24,17 @@ export const EMPLOYMENT_TYPES: { id: EmploymentType; label: string; description:
 ];
 
 /** Roles that choose an employment type -- mirrors the web Profile page and
- *  the app's KYC flow mapping (resolveKycFlow). Builders are always
- *  business owners; Consumers have none (the backend rejects one). */
+ *  the app's KYC flow mapping (resolveKycFlow). Consumers have none (the
+ *  backend rejects one); the legacy Builder/Contractor role is always a
+ *  business owner. */
 export function roleUsesEmploymentType(role?: string | null): boolean {
   const value = String(role ?? '').trim().toUpperCase();
-  return value === 'CONSULTANTS' || value === 'CONTRACTORS' || value === 'VENDORS';
+  return value === 'BUILDERS' || value === 'CONSULTANTS' || value === 'CONTRACTORS' || value === 'VENDORS';
 }
 
 type Props = {
+  /** Builders choose between Business owner and Employee only. */
+  role?: string | null;
   value?: string | null;
   /** The value as last saved -- changing away from it asks for confirmation,
    *  since it switches which verification path applies. */
@@ -39,7 +42,7 @@ type Props = {
   onChange: (value: EmploymentType) => void;
 };
 
-export function EmploymentTypePicker({ value, savedValue, onChange }: Props) {
+export function EmploymentTypePicker({ role, value, savedValue, onChange }: Props) {
   const current = String(value ?? '').toUpperCase();
   const saved = String(savedValue ?? '').toUpperCase();
 
@@ -62,9 +65,16 @@ export function EmploymentTypePicker({ value, savedValue, onChange }: Props) {
 
   return (
     <View style={styles.wrap} testID="employment-type">
-      <Text style={styles.label}>How do you work?</Text>
+      <Text style={styles.label}>
+        How do you work?<Text style={styles.required}> *</Text>
+      </Text>
       <Text style={styles.hint}>This decides how your profile gets verified.</Text>
-      {EMPLOYMENT_TYPES.map((option) => {
+      {EMPLOYMENT_TYPES.filter(
+        (option) =>
+          String(role ?? '').toUpperCase() !== 'BUILDERS' ||
+          option.id !== 'INDIVIDUAL_CONSULTANT' ||
+          current === option.id, // set on the web: keep it visible
+      ).map((option) => {
         const active = current === option.id;
         return (
           <Pressable
@@ -94,6 +104,7 @@ export function EmploymentTypePicker({ value, savedValue, onChange }: Props) {
 const styles = StyleSheet.create({
   wrap: { marginBottom: spacing.md, gap: spacing.xs },
   label: { fontFamily: typography.fontFamily.semibold, fontSize: typography.size.sm, color: colors.text },
+  required: { color: colors.danger },
   hint: { fontFamily: typography.fontFamily.regular, fontSize: typography.size.xs, color: colors.textMuted },
   row: {
     flexDirection: 'row',

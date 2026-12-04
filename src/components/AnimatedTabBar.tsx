@@ -8,10 +8,11 @@ import { usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/src/theme/tokens';
 
-/** True for Find Connections tab + wizard/results stack routes. */
+/** True for the Find Connections wizard/results steps (/connect/...),
+ *  which are full-screen flows. The Find Connections tab itself
+ *  (/connect) keeps the bar, like every other tab. */
 function shouldHideTabBar(pathname: string) {
-  if (pathname.includes('/connect')) return true;
-  return false;
+  return pathname.startsWith('/connect/');
 }
 
 export function AnimatedTabBar(props: BottomTabBarProps) {

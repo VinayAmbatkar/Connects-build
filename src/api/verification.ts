@@ -105,11 +105,13 @@ export const verificationApi = {
     licenseNumber: string,
     documents: { uri: string; name: string; type: string }[],
     licensingAuthority?: string,
-    certifications?: string
+    certifications?: string,
+    documentName?: string
   ) => {
     const form = new FormData();
     form.append('legalName', legalName);
     form.append('licenseNumber', licenseNumber);
+    if (documentName) form.append('documentName', documentName);
     if (licensingAuthority) form.append('licensingAuthority', licensingAuthority);
     if (certifications) form.append('certifications', certifications);
     documents.forEach((doc) => form.append('documents', doc as any));

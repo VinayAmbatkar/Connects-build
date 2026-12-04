@@ -1,3 +1,4 @@
+import { plansHref } from '@/src/features/billing/plansHref';
 import axios from 'axios';
 
 import { router } from 'expo-router';
@@ -58,7 +59,7 @@ export function showFeatureLockedPrompt(body: FeatureLockedBody) {
 
   appAlert(title, message, [
     { text: 'Not now', style: 'cancel' },
-    { text: 'View plans', onPress: () => router.push('/premium') },
+    { text: 'View plans', onPress: () => router.push(plansHref(body.required_tier || body.feature)) },
   ]);
 }
 

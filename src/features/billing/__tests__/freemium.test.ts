@@ -78,7 +78,7 @@ describe('freemium', () => {
     api.claim.mockRejectedValue(httpError(409));
     useFreemiumStore.getState().showOffer(claimOffer);
     await useFreemiumStore.getState().act();
-    expect(router.push).toHaveBeenCalledWith('/premium');
+    expect(router.push).toHaveBeenCalledWith('/premium?highlight=connect');
   });
 
   it('treats an unknown action as dismiss', async () => {

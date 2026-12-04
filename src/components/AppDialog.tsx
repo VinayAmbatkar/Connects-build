@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BackHandler, Modal, Pressable, StyleSheet, Text, View, type AlertButton } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 
 /**
@@ -19,6 +20,8 @@ type Dialog = {
   message?: string;
   buttons: AlertButton[];
   cancelable: boolean;
+  /** X in the top-right corner instead of a Close/Cancel button. */
+  closeIcon: boolean;
 };
 
 let queue: Dialog[] = [];
@@ -34,7 +37,7 @@ export function appAlert(
   title: string,
   message?: string,
   buttons?: AlertButton[],
-  options?: { cancelable?: boolean },
+  options?: { cancelable?: boolean; closeIcon?: boolean },
 ): void {
   const list = buttons?.length ? buttons : [{ text: 'OK' }];
   queue = [
@@ -45,7 +48,10 @@ export function appAlert(
       message,
       buttons: list,
       // Tapping outside / back only closes it when there's a safe way out.
-      cancelable: options?.cancelable ?? (list.length === 1 || list.some((b) => b.style === 'cancel')),
+      cancelable:
+        options?.cancelable ??
+        (Boolean(options?.closeIcon) || list.length === 1 || list.some((b) => b.style === 'cancel')),
+      closeIcon: Boolean(options?.closeIcon),
     },
   ];
   emit();
@@ -102,7 +108,18 @@ export function AppDialogHost() {
         accessibilityLabel="Close dialog"
       >
         <Pressable style={styles.card} onPress={() => undefined} accessibilityRole="alert">
-          <Text style={styles.title}>{dialog.title}</Text>
+          {dialog.closeIcon ? (
+            <Pressable
+              onPress={() => close(dialog, dialog.buttons.find((b) => b.style === 'cancel'))}
+              hitSlop={10}
+              style={styles.closeIcon}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
+              <Ionicons name="close" size={22} color={colors.textSecondary} />
+            </Pressable>
+          ) : null}
+          <Text style={[styles.title, dialog.closeIcon && styles.titleWithClose]}>{dialog.title}</Text>
           {dialog.message ? <Text style={styles.message}>{dialog.message}</Text> : null}
           <View style={[styles.actions, stacked && styles.actionsStacked]}>
             {ordered.map((b, i) => {
@@ -155,6 +172,17 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     padding: spacing.lg,
   },
+  closeIcon: {
+    position: 'absolute',
+    top: spacing.sm,
+    right: spacing.sm,
+    zIndex: 1,
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleWithClose: { paddingRight: 32 },
   title: {
     fontFamily: typography.fontFamily.bold,
     fontSize: typography.size.lg,

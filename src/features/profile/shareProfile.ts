@@ -1,28 +1,30 @@
 import { Share } from 'react-native';
-import { shareLinksApi } from '@/src/api/social';
+import { getWebOrigin } from '@/src/constants/app';
+import { appAlert } from '@/src/components/AppDialog';
 import { getErrorMessage } from '@/src/api/client';
 
-import { appAlert } from '@/src/components/AppDialog';
 /**
- * Creates a time-limited public link to the user's profile (the web
- * app's /p/:token page -- viewable without an account) and opens the
- * system share sheet. The link expires after the backend's default period.
+ * Shares the user's own profile with an invite message and the public
+ * /u/:id link. The link opens the app when it is installed (see app/u/[id])
+ * and the web profile otherwise.
  */
-export async function shareMyProfile(fullName?: string) {
+export async function shareMyProfile(userId?: string | number, fullName?: string) {
+  if (!userId) {
+    appAlert("Couldn't share your profile", 'Please try again in a moment.');
+    return;
+  }
+  const url = `${getWebOrigin()}/u/${encodeURIComponent(String(userId))}`;
+  const name = fullName?.trim();
+  const message = [
+    name ? `Hi, I'm ${name}` : 'Hi,',
+    "Let's build beyond boundaries.",
+    'Join COBILDS, the growing construction professionals ecosystem.',
+    "Let's connect, collaborate & grow!",
+    url,
+  ].join('\n');
   try {
-    const link = await shareLinksApi.create('Shared from the app');
-    const expires = link.expiresAt
-      ? new Date(link.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-      : '';
-    await Share.share({
-      message: `${fullName ? `${fullName} on COBILDS` : 'My COBILDS profile'}: ${link.url}`,
-      title: 'Share profile',
-    });
-    if (expires) {
-      // Shown after the sheet closes so the user knows the link won't last forever.
-      setTimeout(() => appAlert('Link created', `This link works until ${expires}.`), 300);
-    }
+    await Share.share({ message, title: 'Share profile' });
   } catch (e) {
-    appAlert("Couldn't create a share link", getErrorMessage(e));
+    appAlert("Couldn't share your profile", getErrorMessage(e));
   }
 }

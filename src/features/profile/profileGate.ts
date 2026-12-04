@@ -1,4 +1,5 @@
 import axios from 'axios';
+import type { QueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { appAlert } from '@/src/components/AppDialog';
 
@@ -20,6 +21,14 @@ export function isProfileIncompleteError(error: unknown): boolean {
   if (!axios.isAxiosError(error)) return false;
   const data = error.response?.data as { code?: string } | undefined;
   return error.response?.status === 403 && data?.code === PROFILE_INCOMPLETE_CODE;
+}
+
+/** Anything fetched before the profile was complete is still cached as a
+ *  403 and would keep showing the gate. Drop those so they load again. */
+export function resetProfileGatedQueries(queryClient: QueryClient) {
+  return queryClient.resetQueries({
+    predicate: (query) => isProfileIncompleteError(query.state.error),
+  });
 }
 
 let promptOpen = false;

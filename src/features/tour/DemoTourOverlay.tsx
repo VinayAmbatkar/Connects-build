@@ -63,6 +63,9 @@ function focusFor(
   if (target.kind === 'header-profile') {
     return { shape: 'circle', x: width - spacing.md - 26, y: insetTop + 6 + 20 };
   }
+  if (target.kind === 'header-menu') {
+    return { shape: 'circle', x: spacing.md + 10, y: insetTop + 6 + 20 };
+  }
   if (target.kind === 'element') {
     const r = rects?.[target.key];
     if (!r || r.width <= 0 || r.height <= 0) return null; // not measured: centered card

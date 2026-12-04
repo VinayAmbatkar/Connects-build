@@ -74,6 +74,35 @@ function unwrapConversations(data: unknown): Conversation[] {
   return [];
 }
 
+/** One window of a chat thread, newest first (see CHAT_WINDOW_DAYS). */
+export type MessagePage = {
+  messages: Message[];
+  hasMore: boolean;
+  /** Pass back as `before` for the next older window. */
+  nextBefore?: string | number;
+};
+
+/** Chats load this many days at a time: the newest window on open, the
+ *  next older one each time the user scrolls to the top (WhatsApp-style).
+ *  The backend also caps one window at 200 messages. */
+export const CHAT_WINDOW_DAYS = 3;
+
+function unwrapPage(data: unknown): MessagePage {
+  const body = (data && typeof data === 'object' ? data : {}) as {
+    hasMore?: boolean;
+    nextBefore?: string | number;
+  };
+  return {
+    messages: unwrapMessages(data),
+    hasMore: Boolean(body.hasMore),
+    nextBefore: body.nextBefore || undefined,
+  };
+}
+
+function windowParams(before?: string | number) {
+  return before ? { days: CHAT_WINDOW_DAYS, before } : { days: CHAT_WINDOW_DAYS };
+}
+
 function unwrapMessages(data: unknown): Message[] {
   if (Array.isArray(data)) return data as Message[];
   if (data && typeof data === 'object') {
@@ -95,12 +124,11 @@ export const messagesApi = {
       .post('/messages/conversations', { recipientId })
       .then((r) => normalizeConversation(r.data as Record<string, unknown>)),
 
-  listMessages: (id: string | number) =>
+  /** One day-window of the thread; omit `before` for the newest. */
+  listMessages: (id: string | number, before?: string | number) =>
     apiClient
-      .get(`/messages/conversations/${id}/messages`, {
-        params: { page: 1, limit: 100 },
-      })
-      .then((r) => unwrapMessages(r.data)),
+      .get(`/messages/conversations/${id}/messages`, { params: windowParams(before) })
+      .then((r) => unwrapPage(r.data)),
 
   sendText: (id: string | number, body: string) =>
     apiClient
@@ -140,6 +168,13 @@ export const messagesApi = {
   setActiveGroup: (groupId: number) =>
     apiClient.put('/messages/active', { conversationId: null, groupId }).then((r) => r.data),
 
+  /** Delete one message (1:1 or group): 'me' hides it for you only;
+   *  'everyone' (your own message, within 24 hours of sending) shows
+   *  "This message was deleted" on both sides. */
+  deleteMessage: (messageId: string | number, scope: 'me' | 'everyone') =>
+    apiClient
+      .delete<Message>(`/messages/message/${messageId}`, { params: { scope } })
+      .then((r) => r.data),
   hideConversation: (id: string | number) =>
     apiClient.delete(`/messages/conversations/${id}`).then((r) => r.data),
 };
@@ -175,10 +210,11 @@ export const groupsApi = {
   leave: (id: string | number) =>
     apiClient.post(`/messages/groups/${id}/leave`).then((r) => r.data),
 
-  listMessages: (id: string | number) =>
+  /** One day-window of the group thread; omit `before` for the newest. */
+  listMessages: (id: string | number, before?: string | number) =>
     apiClient
-      .get(`/messages/groups/${id}/messages`, { params: { page: 1, limit: 100 } })
-      .then((r) => unwrapMessages(r.data)),
+      .get(`/messages/groups/${id}/messages`, { params: windowParams(before) })
+      .then((r) => unwrapPage(r.data)),
 
   sendText: (id: string | number, body: string) =>
     apiClient.post<Message>(`/messages/groups/${id}/messages`, { body }).then((r) => r.data),

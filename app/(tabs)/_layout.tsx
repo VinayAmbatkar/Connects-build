@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
-import { Redirect, Tabs, usePathname } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { Redirect, Tabs, router, usePathname, type Href } from 'expo-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { messagesApi } from '@/src/api/messages';
 import { profileApi } from '@/src/api/profile';
 import { isConsumerRole } from '@/src/features/profile/profileLocks';
-import { promptCompleteProfile } from '@/src/features/profile/profileGate';
+import { promptCompleteProfile, resetProfileGatedQueries } from '@/src/features/profile/profileGate';
+import { takePendingLink } from '@/src/features/profile/pendingProfileLink';
 import { Ionicons } from '@expo/vector-icons';
 import { AnimatedTabBar } from '@/src/components/AnimatedTabBar';
 import { ConnectTabIcon } from '@/src/components/ConnectTabIcon';
@@ -53,6 +54,21 @@ export default function TabsLayout() {
   useEffect(() => {
     if (mustCompleteProfile && onPromptTab) promptCompleteProfile();
   }, [mustCompleteProfile, onPromptTab, pathname]);
+
+  // Once the profile is complete, reload whatever the gate refused earlier
+  // (otherwise the feed keeps its old error until pulled to refresh).
+  const queryClient = useQueryClient();
+  const gateLifted = !!profile && !mustCompleteProfile;
+  useEffect(() => {
+    if (gateLifted) void resetProfileGatedQueries(queryClient);
+  }, [gateLifted, profileQuery.dataUpdatedAt, queryClient]);
+
+  // Open the profile or post from a shared link once the user is in.
+  useEffect(() => {
+    if (!accessToken) return;
+    const path = takePendingLink();
+    if (path) router.push(path as Href);
+  }, [accessToken]);
 
   if (!accessToken) {
     return <Redirect href="/(auth)/login" />;

@@ -43,8 +43,9 @@ export function normalizeRole(role?: string | null): string {
 
 export function resolveKycFlow(role?: string | null, employmentType?: string | null): KycFlow {
   const normalized = normalizeRole(role);
-  if (BUILDER_ROLES.has(normalized)) return 'business';
-  if (EMPLOYMENT_TYPE_ROLES.has(normalized)) {
+  // Builders choose how they work (as on the web); Builder/Contractor doesn't.
+  if (normalized !== 'BUILDERS' && BUILDER_ROLES.has(normalized)) return 'business';
+  if (normalized === 'BUILDERS' || EMPLOYMENT_TYPE_ROLES.has(normalized)) {
     const type = (employmentType ?? '').toUpperCase();
     if (type === 'EMPLOYEE') return 'employee';
     if (type === 'INDIVIDUAL_CONSULTANT') return 'consultant';

@@ -8,6 +8,8 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 export type TourTarget =
   | { kind: 'tab'; index: number }
   | { kind: 'header-profile' }
+  /** The hamburger in the header, which opens the side menu. */
+  | { kind: 'header-menu' }
   /** An on-page element the screen measures and passes in by key. */
   | { kind: 'element'; key: string }
   | { kind: 'none' };
@@ -35,6 +37,13 @@ export const TOUR_STEPS: TourStep[] = [
     body: 'Take a quick 30-second tour to see where everything lives.',
     icon: 'sparkles',
     target: { kind: 'none' },
+  },
+  {
+    id: 'menu',
+    title: 'Side menu',
+    body: 'Tap the menu icon at the top left to open the side menu.',
+    icon: 'menu',
+    target: { kind: 'header-menu' },
   },
   {
     id: 'feed',
@@ -87,9 +96,16 @@ export const CONSUMER_TOUR_STEPS: TourStep[] = [
   {
     id: 'welcome',
     title: 'Find the right people',
-    body: 'Planning to build or renovate? We will help you find trusted professionals in four quick steps.',
+    body: 'Planning to build or renovate? We will help you find trusted professionals in a few quick steps.',
     icon: 'home',
     target: { kind: 'none' },
+  },
+  {
+    id: 'menu',
+    title: 'Side menu',
+    body: 'Tap the menu icon at the top left to open the side menu.',
+    icon: 'menu',
+    target: { kind: 'header-menu' },
   },
   {
     id: 'roles',

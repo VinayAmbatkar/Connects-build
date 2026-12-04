@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Image,
   ActivityIndicator,
   Dimensions,
   FlatList,
-  Image,
   Modal,
   Pressable,
   StyleSheet,
