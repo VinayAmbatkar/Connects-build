@@ -76,11 +76,18 @@ export function BusinessVerificationCard({ progress, flow = 'individual', onPres
   // "One step remaining" only once identity is done -- before that the user
   // sees the full introduction.
   const midway = state.identityDone && state.remaining.length > 0;
-  const title = midway
+  const { inReview } = state;
+  const title = inReview
+    ? 'Verification in review'
+    : midway
     ? `${state.remaining.length} step${state.remaining.length === 1 ? '' : 's'} remaining`
     : INTRO[state.flow].title;
-  const description = midway ? STEP_COPY[next].remainingBody : INTRO[state.flow].description;
-  const cta = STEP_COPY[next].cta;
+  const description = inReview
+    ? "Submitted. Our team is reviewing it and we'll notify you as soon as it's done."
+    : midway
+      ? STEP_COPY[next].remainingBody
+      : INTRO[state.flow].description;
+  const cta = inReview ? 'View status' : STEP_COPY[next].cta;
 
   const handlePress = () => {
     if (onPress) onPress();
@@ -105,13 +112,13 @@ export function BusinessVerificationCard({ progress, flow = 'individual', onPres
         <View style={styles.content}>
           <View style={styles.iconWrapper}>
             <Ionicons
-              name={midway ? 'shield-half-outline' : 'shield-checkmark-outline'}
+              name={inReview ? 'time-outline' : midway ? 'shield-half-outline' : 'shield-checkmark-outline'}
               size={28}
               color={midway ? VERIFY_GREEN : VERIFY_BLUE}
             />
           </View>
           <View style={styles.textContent}>
-            {midway ? (
+            {midway && !inReview ? (
               <Text style={styles.eyebrow}>
                 STEP {steps.length - state.remaining.length + 1} OF {steps.length}
               </Text>
@@ -121,16 +128,17 @@ export function BusinessVerificationCard({ progress, flow = 'individual', onPres
             <View style={styles.benefits}>
               {steps.map((step) => {
                 const done = !state.remaining.includes(step);
+                const pending = inReview && !done;
                 return (
                   <View key={step} style={styles.benefitRow} testID={`promo-step-${step}`}>
                     <Ionicons
-                      name={done ? 'checkmark-circle' : 'ellipse-outline'}
+                      name={done ? 'checkmark-circle' : pending ? 'time-outline' : 'ellipse-outline'}
                       size={16}
                       color={done ? VERIFY_GREEN : VERIFY_BLUE}
                     />
                     <Text style={[styles.benefitText, done && styles.benefitDone]}>
                       {STEP_COPY[step].label}
-                      {done ? ' · Done' : ''}
+                      {done ? ' · Done' : pending ? ' · In review' : ''}
                     </Text>
                   </View>
                 );

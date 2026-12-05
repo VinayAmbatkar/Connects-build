@@ -1,3 +1,4 @@
+import { linkedText } from '@/src/components/linkedText';
 import { useMemo, useCallback } from 'react';
 import {
   Dimensions,
@@ -159,10 +160,10 @@ export function EventDetailScreen({ eventId }: Props) {
           </View>
         </View>
 
-        {event.title ? <Text style={styles.title}>{event.title}</Text> : null}
+        {event.title ? <Text style={styles.title}>{linkedText(event.title)}</Text> : null}
 
         {event.description?.trim() ? (
-          <Text style={styles.body}>{event.description.trim()}</Text>
+          <Text style={styles.body}>{linkedText(event.description.trim())}</Text>
         ) : null}
 
         {photos.length ? (

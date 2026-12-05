@@ -181,6 +181,9 @@ export function routeForNotification(data: PushData): Href {
     case 'VERIFICATION_APPROVED':
     case 'VERIFICATION_REJECTED':
       return '/verification';
+    // The team changed the status of a reported bug.
+    case 'SUPPORT_CASE_UPDATE':
+      return '/support';
     // Opens their profile scrolled to (and blinking) the part the
     // notification is about -- see PublicProfileScreen's `focus`.
     case 'CONNECTION_ACCEPTED':

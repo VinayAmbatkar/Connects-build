@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { router } from 'expo-router';
+import { appAlert } from '@/src/components/AppDialog';
 import { profileApi } from '@/src/api/profile';
 import { verificationApi } from '@/src/api/verification';
 import { useAuthStore } from '@/src/store/authStore';
@@ -552,6 +554,12 @@ export function useWorkEmailKyc(
 
 export type WorkEmailKyc = ReturnType<typeof useWorkEmailKyc>;
 
+/** After a manual-review submission there is nothing left to do here. */
+function leaveForFeed() {
+  appAlert('Submitted for review', "We'll notify you as soon as it's done.");
+  router.replace('/(tabs)/feed');
+}
+
 // ── Step 2c: licence review (Individual Consultants) ─────────────────────
 
 export type PickedDocument = { uri: string; name: string; type: string; size?: number; file?: File };
@@ -637,6 +645,7 @@ export function useConsultantKyc(status?: VerificationStatusResponse, defaultLeg
       );
       setDocuments([]);
       refresh();
+      leaveForFeed();
     } catch (e) {
       setError(parseKycError(e, "Couldn't submit your licence. Please try again.").message);
     } finally {
@@ -789,6 +798,7 @@ export function useWorkProofKyc(
       setWorkProofTypeState('');
       refresh();
       refreshProfile();
+      leaveForFeed();
     } catch (e) {
       setError(parseKycError(e, "Couldn't submit your work proof. Please try again.").message);
     } finally {

@@ -1,4 +1,5 @@
-﻿import { plansHref } from '@/src/features/billing/plansHref';
+﻿import { linkedText } from '@/src/components/linkedText';
+import { plansHref } from '@/src/features/billing/plansHref';
 import { alertApiError } from '@/src/features/billing/featureLocked';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -880,7 +881,11 @@ function MessageBubble({
 
           {text && !isPdf ? (
             <Text style={[styles.bubbleText, mine && !isImage && styles.bubbleTextMine, isImage && styles.photoCaption]}>
-              {text}
+              {linkedText(text, {
+                // Orange links would vanish on my own orange bubble.
+                linkStyle: mine && !isImage ? styles.bubbleTextMine : undefined,
+                onLongPress: pendingStatus ? undefined : onLongPress,
+              })}
             </Text>
           ) : null}
         </Pressable>

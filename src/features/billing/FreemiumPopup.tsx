@@ -3,8 +3,10 @@ import { ActivityIndicator, Animated, AppState, Modal, Pressable, StyleSheet, Te
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
+import { usePathname } from 'expo-router';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 import { useAuthStore } from '@/src/store/authStore';
+import { usePrefsStore } from '@/src/store/prefsStore';
 import { setFreemiumQueryClient, useFreemiumStore } from '@/src/features/billing/freemiumStore';
 import { FreemiumCelebration } from '@/src/features/billing/FreemiumCelebration';
 
@@ -13,8 +15,8 @@ import { FreemiumCelebration } from '@/src/features/billing/FreemiumCelebration'
  *  - the popup for "Claim it free" / "View plans" offers and server nudges
  *    ("Keep your connections alive"), all text from the backend;
  *  - a short confirmation banner after claiming;
- *  - nudge checks when signed in and whenever the app returns to the
- *    foreground (throttled in the store).
+ *  - nudge checks only on the home screen, after the first-run tour, and
+ *    when the app returns to the foreground there (throttled in the store).
  */
 export function FreemiumBridge() {
   const queryClient = useQueryClient();
@@ -25,10 +27,22 @@ export function FreemiumBridge() {
     setFreemiumQueryClient(queryClient);
   }, [queryClient]);
 
+  // Nudges wait for the home screen (feed; Find Connections for consumers)
+  // and a finished tour, so they never cover sign-up, profile setup and its
+  // popups, or the tour itself.
+  const pathname = usePathname();
+  const tourDone = usePrefsStore((s) => s.hasCompletedTour);
+  const canNudge = signedIn && tourDone && (pathname === '/feed' || pathname === '/connect');
+
+  // A different account gets its own first check.
   useEffect(() => {
-    if (!signedIn) return;
-    // Give the first screen a moment so the popup doesn't race navigation.
-    const t = setTimeout(() => void checkNudges(true), 2500);
+    if (!signedIn) useFreemiumStore.setState({ lastNudgeCheck: 0 });
+  }, [signedIn]);
+
+  useEffect(() => {
+    if (!canNudge) return;
+    // Give the screen a moment so the popup doesn't race navigation.
+    const t = setTimeout(() => void checkNudges(), 2500);
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void checkNudges();
     });
@@ -36,7 +50,7 @@ export function FreemiumBridge() {
       clearTimeout(t);
       sub.remove();
     };
-  }, [signedIn, checkNudges]);
+  }, [canNudge, checkNudges]);
 
   return (
     <>

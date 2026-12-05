@@ -19,6 +19,7 @@ import { router, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Avatar } from '@/src/components/Avatar';
+import { linkedText } from '@/src/components/linkedText';
 import { PhotoCarousel } from '@/src/components/PhotoCarousel';
 import { VideoPlayer } from '@/src/components/VideoPlayer';
 import { BottomSheet } from '@/src/components/BottomSheet';
@@ -352,11 +353,13 @@ export function ActivityPostCard({
 
       {item.title || body ? (
         <Pressable onPress={openEvent} style={[styles.contentWrapper, isFeed && styles.inset]}>
-          {item.title ? <Text style={styles.title}>{item.title}</Text> : null}
+          {item.title ? <Text style={styles.title}>{linkedText(item.title)}</Text> : null}
 
           {body ? (
             <Text style={[styles.body, !!item.title && styles.bodyAfterTitle]}>
-              {expanded || !preview.truncated ? body : preview.text}
+              {linkedText(body, {
+                limit: expanded || !preview.truncated ? undefined : body.indexOf(preview.text) + preview.text.length,
+              })}
               {preview.truncated && !expanded ? (
                 <Text
                   style={styles.more}
@@ -976,7 +979,7 @@ function addReply(list: Comment[], parentId: string | number, reply: Comment): C
 }
 
 function CommentBody({ body, mentions }: { body: string; mentions?: Comment['mentions'] }) {
-  if (!mentions?.length) return <Text style={styles.commentBody}>{body}</Text>;
+  if (!mentions?.length) return <Text style={styles.commentBody}>{linkedText(body)}</Text>;
 
   // Find every mention first, then emit text in order. The old loop walked
   // mentions longest-name-first with one moving cursor, so it skipped any
@@ -999,7 +1002,7 @@ function CommentBody({ body, mentions }: { body: string; mentions?: Comment['men
   const segments: React.ReactNode[] = [];
   let cursor = 0;
   hits.forEach((h, i) => {
-    if (h.start > cursor) segments.push(body.slice(cursor, h.start));
+    if (h.start > cursor) segments.push(<Text key={`t-${i}`}>{linkedText(body.slice(cursor, h.start))}</Text>);
     segments.push(
       <Text
         key={`m-${i}`}
@@ -1013,7 +1016,7 @@ function CommentBody({ body, mentions }: { body: string; mentions?: Comment['men
     );
     cursor = h.end;
   });
-  if (cursor < body.length) segments.push(body.slice(cursor));
+  if (cursor < body.length) segments.push(<Text key="t-end">{linkedText(body.slice(cursor))}</Text>);
   return <Text style={styles.commentBody}>{segments}</Text>;
 }
 

@@ -30,6 +30,7 @@ import {
   EmploymentTypePicker,
   roleUsesEmploymentType,
 } from '@/src/features/profile/EmploymentTypePicker';
+import { CredentialsScreen } from '@/src/features/credentials/CredentialsScreen';
 import { resolveKycFlow } from '@/src/features/verification/kycLogic';
 import {
   LOCK_MESSAGES,
@@ -1022,14 +1023,6 @@ export function EditProfileScreen() {
     </View>
   );
 
-  const credentialCount =
-    (Array.isArray(form.licenses) ? form.licenses.length : 0) +
-    (Array.isArray(form.certifications) ? form.certifications.length : 0);
-  const credentialNames = [...(form.licenses ?? []), ...(form.certifications ?? [])]
-    .map((c) => c.name || c.bodyShortName || c.issuerName)
-    .filter(Boolean)
-    .slice(0, 3);
-
   const renderTabContent = () => {
     switch (activeTab) {
       case 'professional':
@@ -1075,35 +1068,7 @@ export function EditProfileScreen() {
               title="Licenses & Certifications"
               subtitle="Optional — add licences and certificates to build trust."
             />
-            {credentialCount ? (
-              <View style={styles.credentialSummary}>
-                <Ionicons name="ribbon" size={20} color={colors.primary} />
-                <View style={styles.flex}>
-                  <Text style={styles.credentialCount}>
-                    {credentialCount} added
-                  </Text>
-                  {credentialNames.length ? (
-                    <Text style={styles.credentialNames} numberOfLines={2}>
-                      {credentialNames.join(' · ')}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-            ) : null}
-            <Pressable
-              style={styles.outlineBtn}
-              onPress={() => router.push('/credentials')}
-              accessibilityRole="button"
-            >
-              <Ionicons
-                name={credentialCount ? 'pencil' : 'add'}
-                size={17}
-                color={colors.primary}
-              />
-              <Text style={styles.outlineBtnText}>
-                {credentialCount ? 'Manage licenses & certifications' : 'Add license or certification'}
-              </Text>
-            </Pressable>
+            <CredentialsScreen embedded />
           </View>
         );
 
@@ -1181,7 +1146,7 @@ export function EditProfileScreen() {
         return (
           <View>
             <SectionHeading
-              title="Get Verified"
+              title={kycProgress.inReview ? 'Verification in review' : 'Get Verified'}
               subtitle="Track your verification steps and verified profile status."
             />
             {kycLoading ? (
@@ -1818,26 +1783,6 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.semibold,
     fontSize: typography.size.sm,
     color: colors.white,
-  },
-  credentialSummary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.primaryMuted,
-  },
-  credentialCount: {
-    fontFamily: typography.fontFamily.semibold,
-    fontSize: typography.size.sm,
-    color: colors.text,
-  },
-  credentialNames: {
-    marginTop: 2,
-    fontFamily: typography.fontFamily.regular,
-    fontSize: typography.size.xs,
-    color: colors.textSecondary,
   },
   projectsHeader: {
     flexDirection: 'row',

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   Animated,
   Dimensions,
@@ -8,6 +8,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  type ScrollView,
   Text,
   View,
 } from 'react-native';
@@ -30,6 +31,8 @@ type Props = {
   /** Show a slim frosted-glass scrollbar on the right while the content
    *  is taller than the sheet, so people can tell it scrolls. */
   scrollIndicator?: boolean;
+  /** Lets the caller scroll the sheet's content. */
+  scrollRef?: Ref<ScrollView>;
 };
 
 const TRACK_INSET = 6;
@@ -49,6 +52,7 @@ export function BottomSheet({
   tall = false,
   fixedHeight = false,
   scrollIndicator = false,
+  scrollRef,
 }: Props) {
   const insets = useSafeAreaInsets();
   // Glass scrollbar: thumb size = visible share of the content; position
@@ -255,6 +259,7 @@ export function BottomSheet({
           </View>
           <View style={fixedHeight ? styles.bodyWrapFill : styles.bodyWrap}>
             <KeyboardAwareScrollView
+              ref={scrollRef}
               // The sheet itself lifts above the keyboard; this only scrolls
               // the focused field into the visible part of the sheet.
               padForKeyboard={false}

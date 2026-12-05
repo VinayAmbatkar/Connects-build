@@ -39,7 +39,6 @@ type PickedMedia = {
   fileSize?: number | null;
 };
 
-const MIN_PHOTOS = 2;
 const MAX_PHOTOS = 4;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
@@ -302,11 +301,6 @@ export function CreatePostScreen() {
       appAlert('Title required', 'Add a title before posting.');
       return;
     }
-    if (attachmentType === 'photos' && photos.length > 0 && photos.length < MIN_PHOTOS) {
-      setMediaError(`Add at least ${MIN_PHOTOS} photos (up to ${MAX_PHOTOS}).`);
-      return;
-    }
-
     setSubmitting(true);
     setMediaError('');
     try {
@@ -475,7 +469,7 @@ export function CreatePostScreen() {
                 ) : null}
               </ScrollView>
               <Text style={styles.mediaHint}>
-                {photos.length} of {MIN_PHOTOS}–{MAX_PHOTOS} photos
+                {photos.length} of {MAX_PHOTOS} photos
               </Text>
             </View>
           ) : null}

@@ -15,7 +15,7 @@ import {
 } from '@/src/features/profile/profileGate';
 import { isConsumerRole } from '@/src/features/profile/profileLocks';
 import { useAppTour } from '@/src/features/tour/useAppTour';
-import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { router, usePathname, type Href } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { EmptyState, ErrorState } from '@/src/components/EmptyState';
@@ -43,12 +43,14 @@ import { FeedSkeleton } from '@/src/components/Skeleton';
 const PAGE_SIZE = 20;
 
 export default function FeedScreen() {
-  const params = useLocalSearchParams<{ tour?: string }>();
   const myId = useAuthStore((s) => s.user?.id);
   const role = useAuthStore((s) => s.user?.role);
   // Professionals' tour lives here; consumers get theirs on Find
   // Connections (ConnectRolePickerScreen).
-  const tour = useAppTour(params.tour === '1' && !isConsumerRole(role), TOUR_STEPS.length);
+  // It starts the first time they reach the feed, however they got here (new
+  // professionals arrive from profile setup, with no ?tour=1).
+  const onFeed = usePathname() === '/feed';
+  const tour = useAppTour(onFeed && !isConsumerRole(role), TOUR_STEPS.length);
 
   const forYouQuery = useInfiniteQuery({
     queryKey: feedKeys.feed('forYou'),

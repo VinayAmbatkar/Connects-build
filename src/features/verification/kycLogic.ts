@@ -296,6 +296,8 @@ export type KycProgress = {
   /** Fully verified for this flow: the only state that earns the blue tick. */
   complete: boolean;
   remaining: KycActionStep[];
+  /** The last step is submitted and waiting for an admin. */
+  inReview: boolean;
 };
 
 /**
@@ -323,5 +325,10 @@ export function getKycProgress(
   if (flow === 'business' && !secondDone) remaining.push('business');
   if (flow === 'employee' && !secondDone) remaining.push('workEmail');
   if (flow === 'consultant' && !secondDone) remaining.push('licence');
-  return { flow, identityDone, secondDone, complete: remaining.length === 0, remaining };
+  const inReview =
+    identityDone &&
+    !secondDone &&
+    ((flow === 'consultant' && consultantReviewStatus(status) === 'PENDING') ||
+      (flow === 'employee' && status?.employeeWorkProof?.status === 'PENDING'));
+  return { flow, identityDone, secondDone, complete: remaining.length === 0, remaining, inReview };
 }

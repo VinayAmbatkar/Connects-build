@@ -382,6 +382,10 @@ export type SupportCase = {
   subject?: string;
   description?: string;
   status?: string;
+  caseNumber?: string;
+  imageUrls?: string[];
+  devEta?: string | null;
+  createdAt?: string;
   [key: string]: unknown;
 };
 

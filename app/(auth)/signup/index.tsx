@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dimensions,
   Image,
@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import { authApi } from '@/src/api/auth';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -41,6 +42,26 @@ export default function SignupProfileScreen() {
   const [countryOpen, setCountryOpen] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const insets = useSafeAreaInsets();
+  const [takenEmail, setTakenEmail] = useState('');
+  const email = draft.email.trim().toLowerCase();
+  const emailTaken = !!email && takenEmail === email;
+
+  // Check once typing pauses on a complete address; a newer keystroke cancels
+  // the pending check. Failures stay silent -- signup still rejects duplicates.
+  useEffect(() => {
+    if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(email)) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      authApi
+        .checkEmail(email, controller.signal)
+        .then((res) => setTakenEmail(res.registered ? email : ''))
+        .catch(() => {});
+    }, 600);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [email]);
 
   const country = useMemo(
     () => getPhoneCountryById(draft.phoneCountryId || 'IN'),
@@ -70,6 +91,10 @@ export default function SignupProfileScreen() {
   const onContinue = () => {
     if (!draft.fullName.trim() || !draft.email.trim()) {
       appAlert('Missing info', 'Please fill full name and email.');
+      return;
+    }
+    if (emailTaken) {
+      appAlert('Email already registered', 'Please sign in, or use a different email.');
       return;
     }
     if (!isValidNationalNumber(digitsOnly(draft.phoneNumber), country)) {
@@ -154,6 +179,7 @@ export default function SignupProfileScreen() {
               value={draft.email}
               onChangeText={(email) => update({ email })}
               placeholder="you@example.com"
+              error={emailTaken ? 'This email is already registered. Please sign in.' : undefined}
               leftAddon={<Ionicons name="mail-outline" size={20} color={BRAND} />}
               onFocus={ensureVisible}
               inputRowStyle={styles.inputRow}

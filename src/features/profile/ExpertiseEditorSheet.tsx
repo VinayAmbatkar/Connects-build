@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -140,8 +141,18 @@ export function ExpertiseEditorSheet({
     return filterSpecializationsByDiscipline(apiSpecializations, activeDiscipline.id);
   }, [activeDiscipline, apiSpecializations]);
 
-  const onChange = (next: ProfessionalProfile) =>
+  // Feedback under the footer after "Save & Continue"; any edit clears it.
+  const [notice, setNotice] = useState('');
+  const scrollRef = useRef<ScrollView>(null);
+
+  useEffect(() => {
+    if (!visible) setNotice('');
+  }, [visible]);
+
+  const onChange = (next: ProfessionalProfile) => {
+    setNotice('');
     emitChange(syncProjectTypes(next, apiSpecializations));
+  };
 
   // Which specialization the project types section is editing.
   const [activeSpecId, setActiveSpecId] = useState<string | null>(null);
@@ -237,6 +248,28 @@ export function ExpertiseEditorSheet({
   };
 
   const hasDisciplines = selectedDisciplines.length > 0;
+  const specCount = form.specializationIds?.length ?? 0;
+
+  // Selections are already in the form; this confirms them and takes the user
+  // back to the top to pick the next one. Project types are required first.
+  const saveAndContinue = () => {
+    const missing = selectedDisciplines
+      .flatMap((discipline) =>
+        projectTypeTargets(form, discipline.id, apiSpecializations).map((id) => ({
+          id,
+          disciplineId: discipline.id,
+        })),
+      )
+      .find((target) => !typesFor(form, target.id).length);
+    if (missing) {
+      setActiveDisciplineId(missing.disciplineId);
+      setActiveSpecId(missing.id);
+      setNotice(`Choose project types for ${targetLabel(missing.id)} first.`);
+      return;
+    }
+    setNotice('Saved. Now pick another specialization or discipline.');
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
 
   return (
     <BottomSheet
@@ -246,10 +279,33 @@ export function ExpertiseEditorSheet({
       onClose={onClose}
       tall
       scrollIndicator
+      scrollRef={scrollRef}
       footer={
-        <Pressable style={styles.doneBtn} onPress={onClose}>
-          <Text style={styles.doneText}>Done</Text>
-        </Pressable>
+        <>
+          {notice ? (
+            <Text style={styles.notice} accessibilityLiveRegion="polite">
+              {notice}
+            </Text>
+          ) : null}
+          <View style={styles.footerRow}>
+            {specCount ? (
+              <Pressable
+                accessibilityRole="button"
+                style={[styles.footerBtn, styles.continueBtn]}
+                onPress={saveAndContinue}
+              >
+                <Text style={styles.continueText}>Save & Continue</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.footerBtn, styles.doneBtn]}
+              onPress={onClose}
+            >
+              <Text style={styles.doneText}>Done</Text>
+            </Pressable>
+          </View>
+        </>
       }
     >
       <View style={styles.sheetSection}>
@@ -305,7 +361,7 @@ export function ExpertiseEditorSheet({
                 <Text style={styles.sectionNumber}>3.</Text>
                 <View>
                   <Text style={styles.sectionTitle}>Specialization</Text>
-                  <Text style={styles.sectionHint}>Based on selected discipline</Text>
+                  <Text style={styles.sectionHint}>You can select more than one</Text>
                 </View>
               </View>
               <SectionActions onSelectAll={selectAllSpecs} onClear={clearSpecs} />
@@ -571,12 +627,36 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: colors.textMuted,
   },
-  doneBtn: {
+  notice: {
+    marginBottom: spacing.sm,
+    textAlign: 'center',
+    fontFamily: typography.fontFamily.medium,
+    fontSize: typography.size.sm,
+    color: colors.textSecondary,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  footerBtn: {
+    flex: 1,
     minHeight: 48,
     borderRadius: radius.md,
-    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  continueBtn: {
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    backgroundColor: colors.white,
+  },
+  continueText: {
+    fontFamily: typography.fontFamily.bold,
+    fontSize: typography.size.md,
+    color: colors.primaryDark,
+  },
+  doneBtn: {
+    backgroundColor: colors.primary,
   },
   doneText: {
     fontFamily: typography.fontFamily.bold,

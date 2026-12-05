@@ -5,6 +5,11 @@ export const authApi = {
   signup: (payload: SignupPayload) =>
     apiClient.post<LoginResponse>('/auth/signup', payload).then((r) => r.data),
 
+  checkEmail: (email: string, signal?: AbortSignal) =>
+    apiClient
+      .post<{ registered: boolean }>('/auth/check-email', { email }, { signal })
+      .then((r) => r.data),
+
   login: (email: string, password: string) =>
     apiClient
       .post<LoginResponse>('/auth/login', { email, password })

@@ -48,12 +48,6 @@ export function SettingsScreen() {
       onPress: () => router.push('/edit-profile' as Href),
     },
     {
-      key: 'general',
-      label: 'Customize my experience',
-      icon: 'options-outline',
-      onPress: () => router.push('/settings/general' as Href),
-    },
-    {
       key: 'notifications',
       label: 'Manage notifications',
       icon: 'notifications-outline',

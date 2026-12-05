@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -40,34 +41,75 @@ export function DisciplineTabs({
   disciplineLinked,
   onChange,
 }: DisciplineTabsProps) {
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.tabsRow}
+  // Small arrows appear only when the tabs don't all fit, to show there's
+  // more to the side. Tapping one scrolls that way.
+  const scrollRef = useRef<ScrollView>(null);
+  const [offset, setOffset] = useState(0);
+  const [viewWidth, setViewWidth] = useState(0);
+  const [contentWidth, setContentWidth] = useState(0);
+  const overflowing = viewWidth > 0 && contentWidth > viewWidth + 1;
+  const atStart = offset <= 1;
+  const atEnd = offset >= contentWidth - viewWidth - 1;
+  const scrollBy = (direction: 1 | -1) =>
+    scrollRef.current?.scrollTo({
+      x: Math.max(0, Math.min(contentWidth - viewWidth, offset + direction * viewWidth * 0.7)),
+      animated: true,
+    });
+  const arrow = (direction: 1 | -1, disabled: boolean) => (
+    <Pressable
+      onPress={() => scrollBy(direction)}
+      disabled={disabled}
+      hitSlop={8}
+      style={[styles.arrow, disabled && styles.arrowDisabled]}
+      accessibilityRole="button"
+      accessibilityLabel={direction < 0 ? 'Scroll tabs left' : 'Scroll tabs right'}
     >
-      {disciplines.map((discipline) => {
-        const isActive = optionIdsMatch(discipline.id, activeId ?? '');
-        const count = countSpecsForDiscipline(
-          discipline.id,
-          specializationIds,
-          allSpecializations,
-          disciplineLinked,
-        );
-        return (
-          <Pressable
-            key={discipline.id}
-            onPress={() => onChange(discipline.id)}
-            style={[styles.tab, isActive && styles.tabActive]}
-          >
-            <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
-              {discipline.label}
-              {count > 0 ? ` (${count})` : ''}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
+      <Ionicons
+        name={direction < 0 ? 'chevron-back' : 'chevron-forward'}
+        size={16}
+        color={colors.primary}
+      />
+    </Pressable>
+  );
+
+  return (
+    <View style={styles.tabsWrap}>
+      {overflowing ? arrow(-1, atStart) : null}
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.tabsScroll}
+        contentContainerStyle={styles.tabsRow}
+        scrollEventThrottle={16}
+        onScroll={(e) => setOffset(e.nativeEvent.contentOffset.x)}
+        onLayout={(e) => setViewWidth(e.nativeEvent.layout.width)}
+        onContentSizeChange={(width) => setContentWidth(width)}
+      >
+        {disciplines.map((discipline) => {
+          const isActive = optionIdsMatch(discipline.id, activeId ?? '');
+          const count = countSpecsForDiscipline(
+            discipline.id,
+            specializationIds,
+            allSpecializations,
+            disciplineLinked,
+          );
+          return (
+            <Pressable
+              key={discipline.id}
+              onPress={() => onChange(discipline.id)}
+              style={[styles.tab, isActive && styles.tabActive]}
+            >
+              <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
+                {discipline.label}
+                {count > 0 ? ` (${count})` : ''}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {overflowing ? arrow(1, atEnd) : null}
+    </View>
   );
 }
 
@@ -114,6 +156,25 @@ export function SectionActions({ onSelectAll, onClear }: SectionActionsProps) {
 }
 
 const styles = StyleSheet.create({
+  tabsWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  tabsScroll: {
+    flex: 1,
+  },
+  arrow: {
+    width: 24,
+    height: 24,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primaryMuted,
+  },
+  arrowDisabled: {
+    opacity: 0.35,
+  },
   tabsRow: {
     gap: spacing.sm,
     paddingBottom: spacing.xs,

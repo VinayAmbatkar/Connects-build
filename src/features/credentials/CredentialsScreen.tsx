@@ -49,8 +49,10 @@ type DocChange = { kind: 'none' } | { kind: 'upload'; file: PickedFile } | { kin
 /**
  * "Licenses & Certifications" editor -- the app counterpart of the web
  * profile's credentials editor. Entries show on the user's public profile.
+ * `embedded` renders just the two sections, for use inside another screen's
+ * ScrollView (Edit Profile > Licenses).
  */
-export function CredentialsScreen() {
+export function CredentialsScreen({ embedded = false }: { embedded?: boolean }) {
   const queryClient = useQueryClient();
   const listQuery = useQuery({ queryKey: LIST_KEY, queryFn: credentialsApi.list });
   const optionsQuery = useQuery({
@@ -198,17 +200,8 @@ export function CredentialsScreen() {
           ? 'Uploaded certificate'
           : '';
 
-  return (
+  const sections = (
     <>
-      <ScrollView
-        style={styles.screen}
-        contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={listQuery.isRefetching} onRefresh={() => void listQuery.refetch()} />}
-      >
-        <Text style={styles.intro}>
-          Add your licenses, registrations and professional certificates. They appear on your public profile.
-        </Text>
-
         <Section
           title="Licenses & registrations"
           subtitle="State or council licence, registration, or professional licence."
@@ -233,7 +226,25 @@ export function CredentialsScreen() {
           onDelete={confirmDelete}
           specLabel={() => ''}
         />
-      </ScrollView>
+    </>
+  );
+
+  return (
+    <>
+      {embedded ? (
+        <View style={styles.embedded}>{sections}</View>
+      ) : (
+        <ScrollView
+          style={styles.screen}
+          contentContainerStyle={styles.content}
+          refreshControl={<RefreshControl refreshing={listQuery.isRefetching} onRefresh={() => void listQuery.refetch()} />}
+        >
+          <Text style={styles.intro}>
+            Add your licenses, registrations and professional certificates. They appear on your public profile.
+          </Text>
+          {sections}
+        </ScrollView>
+      )}
 
       <BottomSheet
         visible={!!editing}
@@ -538,6 +549,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md },
   flex: { flex: 1 },
+  embedded: { marginTop: spacing.md, gap: spacing.md },
   intro: { fontFamily: typography.fontFamily.regular, color: colors.textSecondary, lineHeight: 20 },
   section: {
     padding: spacing.md,

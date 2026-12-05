@@ -45,6 +45,15 @@ describe('BusinessVerificationCard', () => {
     expect(screen.getByText('Verify Work Email')).toBeTruthy();
   });
 
+  it('shows a submitted licence as in review', async () => {
+    const status = { aadhaar, individualConsultant: { status: 'PENDING' } } as VerificationStatusResponse;
+    await renderCard(<BusinessVerificationCard progress={getKycProgress('consultant', status)} />);
+    expect(screen.getByText('Verification in review')).toBeTruthy();
+    expect(screen.getByTestId('promo-step-licence')).toHaveTextContent(/In review/);
+    expect(screen.getByText('View status')).toBeTruthy();
+    expect(screen.queryByText('Verify Licence')).toBeNull();
+  });
+
   it('shows the consumer intro with only the Aadhaar step', async () => {
     await renderCard(<BusinessVerificationCard progress={getKycProgress('individual', null)} />);
     expect(screen.getByText('Get Verified')).toBeTruthy();

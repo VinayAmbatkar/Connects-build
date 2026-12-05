@@ -238,7 +238,7 @@ export function FieldLabel({ children }: { children: string }) {
   return (
     <Text style={styles.fieldLabel}>
       {children}
-      <Text style={styles.required}> *</Text>
+      {children.includes('(optional)') ? null : <Text style={styles.required}> *</Text>}
     </Text>
   );
 }

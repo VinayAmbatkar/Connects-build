@@ -1,6 +1,6 @@
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { EmptyState } from '@/src/components/EmptyState';
 import {
@@ -285,6 +285,21 @@ export default function PremiumScreen() {
   const { buy, busy } = usePurchase();
   const claim = useFreemiumStore((s) => s.claim);
   const claiming = useFreemiumStore((s) => s.claiming);
+
+  // Sent here to start verification: go back to it by itself once Verified
+  // is claimed or paid for (after the "Congratulations" popup is closed).
+  const celebrating = useFreemiumStore((s) => Boolean(s.celebration));
+  const verifiedActive = meQuery.data?.verified.active;
+  const neededPlan = useRef(false);
+  useEffect(() => {
+    if (!verifying || verifiedActive === undefined) return;
+    if (!verifiedActive) {
+      neededPlan.current = true;
+    } else if (neededPlan.current && !celebrating) {
+      neededPlan.current = false;
+      router.replace('/verification');
+    }
+  }, [verifying, verifiedActive, celebrating]);
 
   if (meQuery.isLoading || plansQuery.isLoading) return <DetailSkeleton />;
 
